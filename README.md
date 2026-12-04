@@ -16,3 +16,6 @@
 
 ## লোকাল টেস্ট
 `cp .env.example .env.local` → মান বসান → `npm install && npm run dev`
+
+## আপডেট (এডিট, অফলাইন, রিপোর্ট)
+যদি আগেই `schema.sql` চালিয়ে থাকেন, Supabase SQL Editor-এ শুধু `supabase/update-v2.sql` চালান।
