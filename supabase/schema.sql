@@ -15,3 +15,6 @@ create policy "products del" on products for delete to authenticated using (true
 create policy "shops read" on shops for select to authenticated using (true);
 create policy "shops add" on shops for insert to authenticated with check (created_by = auth.uid());
 create policy "shops del" on shops for delete to authenticated using (created_by = auth.uid());
+create policy "areas edit" on areas for update to authenticated using (true);
+create policy "products edit" on products for update to authenticated using (true);
+create policy "shops edit" on shops for update to authenticated using (created_by = auth.uid());
