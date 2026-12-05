@@ -49,3 +49,6 @@ Supabase SQL Editor-এ `supabase/update-v7.sql` চালান।
 
 ## ডুপ্লিকেট ও মার্জ
 Supabase SQL Editor-এ `supabase/update-v8.sql` চালান।
+
+## থিম, Kalpurush ফন্ট, ঠিকানা ও ম্যাপ সার্চ
+Supabase SQL Editor-এ `supabase/update-v9.sql` চালান। থিম বদলাতে হেডারের ইমোজি বাটন চাপুন।
