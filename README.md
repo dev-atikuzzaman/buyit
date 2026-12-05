@@ -19,3 +19,33 @@
 
 ## আপডেট (এডিট, অফলাইন, রিপোর্ট)
 যদি আগেই `schema.sql` চালিয়ে থাকেন, Supabase SQL Editor-এ শুধু `supabase/update-v2.sql` চালান।
+
+## রোল, ছবি ও Google লগইন
+1. Supabase SQL Editor-এ `supabase/update-v3.sql` চালান (প্রথম/সবচেয়ে পুরনো ইউজার অ্যাডমিন হবে)।
+2. Google Cloud Console → OAuth client (Web) তৈরি করে Authorized redirect URI দিন: `https://<PROJECT-REF>.supabase.co/auth/v1/callback`
+3. Supabase → Authentication → Providers → Google চালু করে Client ID ও Secret বসান।
+4. Supabase → Authentication → URL Configuration: Site URL = আপনার Vercel লিংক; Redirect URLs-এ `https://আপনার-অ্যাপ.vercel.app/**` যোগ করুন।
+
+## ভিজিট লগ
+Supabase SQL Editor-এ `supabase/update-v4.sql` চালান (শেষের backfill অংশ শুধু একবার)।
+
+## পরবর্তী ভিজিট ও এলাকা ভাগ
+Supabase SQL Editor-এ `supabase/update-v5.sql` চালান।
+
+## পুশ নোটিফিকেশন ও GPS
+1. Supabase SQL Editor-এ `supabase/update-v6.sql` চালান।
+2. কম্পিউটারে `npx web-push generate-vapid-keys` চালিয়ে Public ও Private key নিন।
+3. Vercel → Environment Variables:
+   - `NEXT_PUBLIC_VAPID_PUBLIC_KEY` = Public key
+   - `VAPID_PRIVATE_KEY` = Private key
+   - `VAPID_SUBJECT` = `mailto:আপনার-ইমেইল`
+   - `SUPABASE_SERVICE_ROLE_KEY` = Supabase → Settings → API → service_role (গোপন, কাউকে দেবেন না)
+   - `CRON_SECRET` = যেকোনো লম্বা র‍্যান্ডম লেখা
+4. Redeploy করুন। প্রতিদিন সকাল ৮:৩০ (বাংলাদেশ) এ Vercel Cron রিমাইন্ডার পাঠাবে (`vercel.json`)।
+5. অ্যাপের হোমে "🔔 রিমাইন্ডার চালু করুন" চাপুন (প্রতিটি ফোনে একবার)।
+
+## অর্ডার, চেক-ইন, টার্গেট
+Supabase SQL Editor-এ `supabase/update-v7.sql` চালান।
+
+## ডুপ্লিকেট ও মার্জ
+Supabase SQL Editor-এ `supabase/update-v8.sql` চালান।
