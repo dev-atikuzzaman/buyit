@@ -102,7 +102,7 @@ function Main({ user }) {
   const [pending, setPending] = useState(0), [online, setOnline] = useState(true);
   const [role, setRole] = useState('staff'), [users, setUsers] = useState([]), [det, setDet] = useState(null), [visits, setVisits] = useState([]);
   const [perm, setPerm] = useState(''), [sa, setSa] = useState([]), [pos, setPos] = useState(null), [orders, setOrders] = useState([]), [pays, setPays] = useState([]), [view, setView] = useState('list'), [lf, setLf] = useState({}), [comp, setComp] = useState([]);
-  const admin = role === 'admin';
+  const admin = true; // প্রত্যেকে নিজের ডেটার মালিক
   const load = async () => {
     const [a, s, p] = await Promise.all([
       supabase.from('areas').select('*').order('name'),
@@ -128,6 +128,7 @@ function Main({ user }) {
   };
   useEffect(() => {
     const on = () => { setOnline(navigator.onLine); flush(); }, pop = () => setDet(null);
+    if (localStorage.getItem('fu') !== user.id) { ['fc', QK, 'fn'].forEach((k) => localStorage.removeItem(k)); localStorage.setItem('fu', user.id); }
     setOnline(navigator.onLine); setPending(getQ().length); load(); loadMe(); flush();
     addEventListener('online', on); addEventListener('offline', on); addEventListener('popstate', pop);
     return () => { removeEventListener('online', on); removeEventListener('offline', on); removeEventListener('popstate', pop); };
@@ -158,7 +159,7 @@ function Main({ user }) {
   const loadMe = async () => {
     const m = await supabase.from('profiles').select('role').eq('id', user.id).maybeSingle();
     if (m.data) setRole(m.data.role);
-    { const u = await supabase.from('profiles').select('*').order('created_at'); setUsers(u.data || []); const x = await supabase.from('staff_areas').select('*'); setSa(x.data || []); }
+    { const u = await supabase.from('profiles').select('*').order('created_at'); setUsers(u.data || []); }
   };
   const F = {
     shops: ['দোকান', 'shops', [['name', 'দোকানের নাম *', 'text', 1], ['owner', 'মালিকের নাম'], ['phone', 'ফোন', 'tel'], ['grade', 'গ্রেড (ভিজিটের নিয়মিততা)', 'gr'], ['division', 'ঠিকানা', 'bd'], ['district', '', 'hid'], ['upazila', '', 'hid'], ['village', '', 'hid'], ['address', 'বিস্তারিত (রাস্তা/বাড়ি/দোকান নং)'], ['lat', 'লোকেশন', 'gps'], ['lng', '', 'hid'], ['area_id', 'এলাকা', 'sel'], ['last_visit', 'সর্বশেষ ভিজিট', 'date'], ['visit_note', 'ভিজিট নোট']]],
@@ -168,13 +169,13 @@ function Main({ user }) {
     competitors: ['প্রতিযোগীর তথ্য', 'competitors', [['shop_id', '', 'hid'], ['brand', 'প্রতিযোগীর ব্র্যান্ড *', 'text', 1], ['product', 'পণ্য'], ['price', 'তাদের দাম (৳)', 'number'], ['seen_on', 'তারিখ', 'date'], ['note', 'নোট']]],
     payments: ['আদায়', 'payments', [['shop_id', '', 'hid'], ['amount', 'আদায়ের পরিমাণ (৳) *', 'number', 1], ['paid_on', 'তারিখ', 'date', 1], ['note', 'নোট']]],
   };
-  const nav = [['home', 'হোম', '🏠'], ['shops', 'দোকান', '🏪'], ['prods', 'পণ্য', '📦'], ['rep', 'রিপোর্ট', '📊'], ...(admin ? [['users', 'ইউজার', '👥']] : [])];
+  const nav = [['home', 'হোম', '🏠'], ['shops', 'দোকান', '🏪'], ['prods', 'পণ্য', '📦'], ['rep', 'রিপোর্ট', '📊'], ['users', 'আমি', '👤']];
   return (
     <div className="mx-auto min-h-screen max-w-3xl pb-24">
       <header className="sticky top-0 z-10 rounded-b-3xl border-b border-line bg-header p-4 text-main shadow-sm backdrop-blur">
         <div className="flex items-center justify-between">
           <h1 className="bg-accent-grad bg-clip-text text-xl font-bold text-transparent">ফিল্ড মার্কেটিং</h1>
-          <div className="flex items-center gap-3"><ThemeSwitcher /><button className="text-sm text-accent underline" onClick={() => supabase.auth.signOut()}>লগআউট</button></div>
+          <div className="flex items-center gap-3"><ThemeSwitcher /><button className="text-sm text-accent underline" onClick={async () => { ['fc', QK, 'fn', 'fu'].forEach((k) => localStorage.removeItem(k)); await supabase.auth.signOut(); }}>লগআউট</button></div>
         </div>
         {(tab === 'shops' || tab === 'prods') && (
           <div className="mt-3 flex gap-2">
@@ -218,11 +219,11 @@ function Main({ user }) {
             <h2 className="font-bold text-accent">সাম্প্রতিক দোকান</h2>
             {shops.slice(0, 5).map((s) => <Shop key={s.id} s={s} del={del} can={admin || s.created_by === user.id} edit={(r) => setModal({ k: 'shops', row: r })} open={(r) => open('shops', r)} visit={(r) => setModal({ k: 'visits', row: { slat: r.lat, slng: r.lng, shop_id: r.id, visited_on: today } })} />)}
             {!shops.length && <p className="text-sm text-sub">এখনো কোনো দোকান নেই। আগে একটি এলাকা, তারপর দোকান যোগ করুন।</p>}
-            <p className="pt-4 text-center text-xs text-sub">ভার্সন ১২ · গ্রেড, স্টক-ডিসকাউন্ট, প্রতিযোগী, অ্যাক্টিভিটি লগ</p>
+            <p className="pt-4 text-center text-xs text-sub">ভার্সন ১৩ · প্রতিটি অ্যাকাউন্ট সম্পূর্ণ স্বাধীন</p>
           </>
         )}
         {tab === 'rep' && <Report shops={shops} prods={prods} areas={areas} users={users} admin={admin} vlog={visits} orders={orders} pays={pays} comp={comp} me={user.id} />}
-        {tab === 'users' && admin && <Users users={users} me={user.id} reload={loadMe} areas={areas} sa={sa} />}
+        {tab === 'users' && <Users users={users} me={user.id} />}
         {tab === 'shops' && (<><details className="rounded-xl border border-line bg-surface p-3" open={!!lf.division}>
             <summary className="cursor-pointer text-sm font-semibold text-accent">📍 বিভাগ / জেলা / উপজেলা অনুযায়ী ফিল্টার{lf.division ? ` (${[lf.division, lf.district, lf.upazila].filter(Boolean).join(' › ')})` : ''}</summary>
             <div className="mt-2 space-y-2">
@@ -373,7 +374,7 @@ function Report({ shops, prods, areas, users, admin, vlog, orders, pays, comp, m
   };
   return (
     <div className="space-y-3">
-      <Rank users={users} admin={admin} me={me} />
+      <MyTarget vlog={vlog} orders={orders} me={me} />
       <div className="grid grid-cols-2 gap-3 text-center">
         <div className="rounded-2xl border border-line bg-accent-soft p-3"><p className="text-xl font-bold text-accent">৳{monthSales}</p><p className="text-xs">এই মাসের বিক্রি</p></div>
         <div className="rounded-2xl border border-line bg-danger-soft p-3"><p className="text-xl font-bold text-danger">৳{totalDue}</p><p className="text-xs">মোট বাকি</p></div>
@@ -383,8 +384,6 @@ function Report({ shops, prods, areas, users, admin, vlog, orders, pays, comp, m
       <Bars title="জেলা অনুযায়ী দোকান" data={byDist} />
       <Bars title="প্রতিযোগী ব্র্যান্ড (কতবার দেখা গেছে)" data={compCount} />
       <Bars title="গত ৭ দিনের ভিজিট" data={visits} />
-      {admin && <Bars title="স্টাফ অনুযায়ী যোগ করা দোকান" data={cnt(shops)} />}
-      {admin && <Bars title="স্টাফ অনুযায়ী গত ৭ দিনের ভিজিট" data={cnt(vlog.filter((x) => x.visited_on >= days[0]), 'user_id')} />}
       <Bars title="ক্যাটাগরি অনুযায়ী পণ্য" data={Object.entries(cats).sort((a, b) => b[1] - a[1])} />
       {prods.some((x) => x.stock != null && x.stock <= 10) && <div className="rounded-2xl border border-line bg-danger-soft p-4"><h3 className="font-bold text-danger">📦 স্টক কম ({prods.filter((x) => x.stock != null && x.stock <= 10).length}টি)</h3><ul className="mt-2 list-disc pl-5 text-sm">{prods.filter((x) => x.stock != null && x.stock <= 10).slice(0, 10).map((x) => <li key={x.id}>{x.name}: {x.stock}</li>)}</ul></div>}
       <div className="rounded-2xl border border-line bg-warn-soft p-4">
@@ -491,40 +490,24 @@ function Detail({ det, shops, prods, areas, admin, canShop, back, edit, del, ope
   );
 }
 
-function Users({ users, me, reload, areas, sa }) {
-  const all = async (t) => { let r = [], i = 0; for (;;) { const { data } = await supabase.from(t).select('*').range(i, i + 999); r = r.concat(data || []); if ((data || []).length < 1000) break; i += 1000; } return r; };
+function Users({ users, me }) {
   const [act, setAct] = useState(false);
+  const all = async (t) => { let r = [], i = 0; for (;;) { const { data } = await supabase.from(t).select('*').range(i, i + 999); r = r.concat(data || []); if ((data || []).length < 1000) break; i += 1000; } return r; };
   const backup = async () => {
-    const out = {}; for (const t of ['areas', 'products', 'shops', 'visits', 'orders', 'payments', 'targets']) out[t] = await all(t);
+    const out = {}; for (const t of ['areas', 'products', 'shops', 'visits', 'orders', 'payments', 'competitors', 'targets']) out[t] = await all(t);
     const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify(out, null, 1)], { type: 'application/json' })); a.download = `backup-${new Date().toLocaleDateString('en-CA')}.json`; a.click();
   };
-  const set = async (id, role) => { const { error } = await supabase.from('profiles').update({ role }).eq('id', id); if (error) alert(error.message); reload(); };
-  const tog = async (uid, aid, on) => {
-    const { error } = on ? await supabase.from('staff_areas').delete().eq('user_id', uid).eq('area_id', aid) : await supabase.from('staff_areas').insert({ user_id: uid, area_id: aid });
-    if (error) alert(error.message); reload();
-  };
+  const mine = users.find((u) => u.id === me) || {};
   return (
-    <div className="space-y-2">
-      <button className={btn + ' w-full'} onClick={backup}>💾 সব ডেটার ব্যাকআপ নামান (JSON)</button>
-      <button className="w-full rounded-xl bg-accent-soft px-4 py-2.5 font-semibold text-accent" onClick={() => setAct(true)}>🕘 অ্যাক্টিভিটি লগ দেখুন</button>
+    <div className="space-y-3">
+      <div className="rounded-2xl border border-line bg-surface p-4 shadow-sm">
+        <b className="block text-lg">{mine.name || mine.email || 'আমার অ্যাকাউন্ট'}</b>
+        <p className="text-sm text-sub">{mine.email}</p>
+        <p className="mt-3 rounded-xl bg-accent-soft p-3 text-xs text-accent">🔒 এই অ্যাকাউন্টের সব তথ্য (দোকান, পণ্য, এলাকা, অর্ডার, ভিজিট) শুধু আপনার। অন্য কেউ দেখতে বা বদলাতে পারে না, আপনিও অন্যের তথ্য দেখেন না।</p>
+      </div>
+      <button className={btn + ' w-full'} onClick={backup}>💾 আমার সব ডেটার ব্যাকআপ নামান (JSON)</button>
+      <button className="w-full rounded-xl bg-accent-soft px-4 py-2.5 font-semibold text-accent" onClick={() => setAct(true)}>🕘 আমার অ্যাক্টিভিটি লগ</button>
       {act && <ActivityModal users={users} onClose={() => setAct(false)} />}
-      {users.map((u) => {
-        const mine = sa.filter((x) => x.user_id === u.id).map((x) => x.area_id);
-        return (
-          <div key={u.id} className="space-y-2 rounded-2xl border border-line bg-surface p-3">
-            <div className="flex items-center justify-between gap-2">
-              <div className="min-w-0"><b className="block truncate">{u.name || u.email}</b><p className="truncate text-xs text-sub">{u.email}</p></div>
-              <select className={inp + ' !w-28'} disabled={u.id === me} value={u.role} onChange={(e) => set(u.id, e.target.value)}><option value="admin">অ্যাডমিন</option><option value="staff">স্টাফ</option></select>
-            </div>
-            {u.role === 'staff' && (
-              <div>
-                <p className="mb-1 text-xs text-sub">যে এলাকা দেখবে (কিছু না বাছলে সব এলাকা)</p>
-                <div className="flex flex-wrap gap-2">{areas.map((a) => { const on = mine.includes(a.id); return <button key={a.id} onClick={() => tog(u.id, a.id, on)} className={`rounded-full px-3 py-1 text-xs ${on ? 'bg-accent-grad text-inverse' : 'bg-accent-soft text-accent'}`}>{a.name}</button>; })}</div>
-              </div>
-            )}
-          </div>
-        );
-      })}
     </div>
   );
 }
@@ -565,41 +548,6 @@ function OrderModal({ shop, prods, onClose, onSaved, onQueued }) {
   );
 }
 
-function Rank({ users, admin, me }) {
-  const m = new Date().toLocaleDateString('en-CA').slice(0, 7);
-  const [st, setSt] = useState([]), [tg, setTg] = useState([]);
-  const ld = async () => {
-    const a = await supabase.rpc('staff_stats', { m }), b = await supabase.from('targets').select('*').eq('month', m);
-    setSt(a.data || []); setTg(b.data || []);
-  };
-  useEffect(() => { ld(); }, []);
-  const nm = (id) => { const u = users.find((x) => x.id === id); return u ? (u.name || u.email) : 'অজানা'; };
-  const setT = async (uid, f, val) => {
-    const { error } = await supabase.from('targets').upsert({ user_id: uid, month: m, [f]: val === '' ? null : Number(val) }, { onConflict: 'user_id,month' });
-    if (error) alert(error.message); ld();
-  };
-  const rows = st.map((x) => {
-    const t = tg.find((y) => y.user_id === x.user_id) || {};
-    const pv = t.visits ? Math.min(100, (x.visits / t.visits) * 100) : null, ps = t.sales ? Math.min(100, (x.sales / t.sales) * 100) : null;
-    const sc = [pv, ps].filter((z) => z != null);
-    return { ...x, t, pv, ps, score: sc.length ? sc.reduce((a, b) => a + b, 0) / sc.length : 0 };
-  }).sort((a, b) => b.score - a.score || b.sales - a.sales);
-  const bar = (label, p) => <div className="mt-1 text-xs">{label}<div className="h-2 rounded-full bg-surface"><div className="h-2 rounded-full bg-accent" style={{ width: `${p ?? 0}%` }} /></div></div>;
-  return (
-    <div className="rounded-2xl border border-line bg-surface p-4 shadow-sm">
-      <h3 className="mb-3 font-bold text-accent">🏆 এই মাসের র‍্যাংকিং</h3>
-      {rows.map((r, i) => (
-        <div key={r.user_id} className={`mb-3 rounded-xl p-3 ${r.user_id === me ? 'bg-accent-soft' : 'bg-alt'}`}>
-          <div className="flex justify-between text-sm"><b>{['🥇', '🥈', '🥉'][i] || i + 1}. {nm(r.user_id)}</b><span>{Math.round(r.score)}%</span></div>
-          {bar(`ভিজিট ${r.visits}/${r.t.visits || '—'} (যাচাইকৃত ${r.verified})`, r.pv)}
-          {bar(`বিক্রি ৳${r.sales}/${r.t.sales || '—'}`, r.ps)}
-          {admin && <div className="mt-2 flex gap-2"><input className={inp} type="number" placeholder="ভিজিট টার্গেট" defaultValue={r.t.visits ?? ''} onBlur={(e) => setT(r.user_id, 'visits', e.target.value)} /><input className={inp} type="number" placeholder="বিক্রির টার্গেট ৳" defaultValue={r.t.sales ?? ''} onBlur={(e) => setT(r.user_id, 'sales', e.target.value)} /></div>}
-        </div>
-      ))}
-      {!rows.length && <p className="text-sm text-sub">কোনো স্টাফ নেই।</p>}
-    </div>
-  );
-}
 
 function MapView({ shops, open, pos }) {
   const ref = useRef(null);
@@ -783,8 +731,8 @@ function AddrField({ v, setV, shops }) {
 }
 
 function MapPicker({ q0, init, onPick, onClose }) {
-  const ref = useRef(null), mk = useRef(null), mp = useRef(null), Lr = useRef(null);
-  const [q, setQ] = useState(q0 || ''), [res, setRes] = useState([]), [pt, setPt] = useState(init), [msg, setMsg] = useState('');
+  const ref = useRef(null), mk = useRef(null), mp = useRef(null), Lr = useRef(null), tm = useRef(null), rid = useRef(0);
+  const [q, setQ] = useState(q0 || ''), [res, setRes] = useState([]), [sug, setSug] = useState([]), [pt, setPt] = useState(init), [msg, setMsg] = useState('');
   const put = (lat, lng, z) => {
     const L = Lr.current, m = mp.current; if (!m) return;
     if (mk.current) mk.current.setLatLng([lat, lng]);
@@ -808,8 +756,21 @@ function MapPicker({ q0, init, onPick, onClose }) {
     });
     return () => { alive = false; mp.current?.remove(); mp.current = null; mk.current = null; };
   }, []);
+  const typeahead = (val) => {
+    setQ(val); clearTimeout(tm.current);
+    if (val.trim().length < 2) { setSug([]); return; }
+    tm.current = setTimeout(async () => {
+      const id = ++rid.current, c = mp.current?.getCenter();
+      try {
+        const r = await fetch(`https://photon.komoot.io/api/?q=${encodeURIComponent(val)}&limit=7&bbox=88.0,20.5,92.7,26.7${c ? `&lat=${c.lat}&lon=${c.lng}` : ''}`);
+        const d = await r.json();
+        if (id === rid.current) setSug((d.features || []).map((f) => { const p = f.properties || {}; return { id: `${p.osm_type}${p.osm_id}`, lat: f.geometry.coordinates[1], lng: f.geometry.coordinates[0], title: p.name || p.street || p.city || p.state || '', sub: [p.name && p.street ? p.street : '', p.district || p.locality, p.city, p.state].filter(Boolean).join(', ') }; }).filter((x) => x.title));
+      } catch {}
+    }, 350);
+  };
+  const pickSug = (x) => { put(x.lat, x.lng, 17); setQ(x.title); setSug([]); setRes([]); setMsg(''); };
   const search = async (e) => {
-    e.preventDefault(); if (!q.trim()) return; setMsg('খোঁজা হচ্ছে…');
+    e.preventDefault(); if (!q.trim()) return; setSug([]); setMsg('খোঁজা হচ্ছে…');
     try {
       const r = await fetch(`https://nominatim.openstreetmap.org/search?format=jsonv2&limit=6&countrycodes=bd&accept-language=bn,en&q=${encodeURIComponent(q)}`);
       const d = await r.json(); setRes(d);
@@ -819,7 +780,8 @@ function MapPicker({ q0, init, onPick, onClose }) {
   return (
     <div className="bg-page fixed inset-0 z-40 flex flex-col" onClick={(e) => e.stopPropagation()}>
       <form onSubmit={search} className="space-y-2 border-b border-line bg-header p-3">
-        <div className="flex gap-2"><input className={inp} placeholder="জায়গা, বাজার বা দোকানের নাম লিখে খুঁজুন" value={q} onChange={(e) => setQ(e.target.value)} /><button className={btn + ' shrink-0'}>খুঁজুন</button></div>
+        <div className="flex gap-2"><input className={inp} placeholder="জায়গা, বাজার বা দোকানের নাম লিখুন…" value={q} onChange={(e) => typeahead(e.target.value)} autoComplete="off" /><button className={btn + ' shrink-0'}>খুঁজুন</button></div>
+        {sug.length > 0 && <div className="max-h-60 overflow-auto rounded-xl border border-line bg-surface">{sug.map((x) => <button type="button" key={x.id} onClick={() => pickSug(x)} className="flex w-full items-start gap-2 border-b border-line px-3 py-2 text-left text-sm last:border-0"><span>📍</span><span className="min-w-0"><b className="block truncate">{x.title}</b><span className="block truncate text-xs text-sub">{x.sub}</span></span></button>)}</div>}
         {msg && <p className="text-xs">{msg}</p>}
         {res.length > 1 && <div className="flex gap-2 overflow-x-auto pb-1">{res.map((x) => <button type="button" key={x.place_id} onClick={() => put(+x.lat, +x.lon, 17)} className="shrink-0 rounded-full border border-line bg-alt px-3 py-1 text-xs">{String(x.display_name).split(',').slice(0, 2).join(',')}</button>)}</div>}
       </form>
@@ -882,6 +844,25 @@ function ActivityModal({ users, onClose }) {
           </div>
         ))}
         {rows && !rows.length && <p className="text-sm text-sub">এখনো কোনো লগ নেই। (update-v10.sql চালানো হয়েছে তো?)</p>}
+      </div>
+    </div>
+  );
+}
+
+function MyTarget({ vlog, orders, me }) {
+  const m = new Date().toLocaleDateString('en-CA').slice(0, 7), [t, setT] = useState({});
+  const ld = async () => { const r = await supabase.from('targets').select('*').eq('user_id', me).eq('month', m).maybeSingle(); setT(r.data || {}); };
+  useEffect(() => { ld(); }, []);
+  const save = async (f, val) => { const { error } = await supabase.from('targets').upsert({ user_id: me, month: m, [f]: val === '' ? null : Number(val) }, { onConflict: 'user_id,month' }); if (error) alert(error.message); ld(); };
+  const v = vlog.filter((x) => x.visited_on.startsWith(m)).length, sales = orders.filter((o) => o.ordered_on.startsWith(m)).reduce((a, o) => a + Number(o.total), 0);
+  const bar = (label, val, tg) => { const pc = tg ? Math.min(100, (val / tg) * 100) : 0; return <div className="mt-2 text-sm">{label}: <b>{val}</b>{tg ? ` / ${tg} (${Math.round(pc)}%)` : ' (টার্গেট দিন)'}<div className="mt-1 h-2 rounded-full bg-alt"><div className="h-2 rounded-full bg-accent" style={{ width: `${pc}%` }} /></div></div>; };
+  return (
+    <div className="rounded-2xl border border-line bg-surface p-4 shadow-sm">
+      <h3 className="font-bold text-accent">🎯 আমার এই মাসের টার্গেট</h3>
+      {bar('ভিজিট', v, t.visits)}{bar('বিক্রি ৳', sales, t.sales)}
+      <div className="mt-3 flex gap-2">
+        <input key={`v${t.visits ?? ''}`} className={inp} type="number" placeholder="ভিজিট টার্গেট" defaultValue={t.visits ?? ''} onBlur={(e) => save('visits', e.target.value)} />
+        <input key={`s${t.sales ?? ''}`} className={inp} type="number" placeholder="বিক্রির টার্গেট ৳" defaultValue={t.sales ?? ''} onBlur={(e) => save('sales', e.target.value)} />
       </div>
     </div>
   );
