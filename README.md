@@ -58,3 +58,6 @@ Supabase SQL Editor-এ `supabase/update-v10.sql` চালান।
 
 ## স্বাধীন অ্যাকাউন্ট
 Supabase SQL Editor-এ `supabase/update-v11.sql` চালান (আগে ব্যাকআপ নিন)।
+
+## বারকোড
+Supabase SQL Editor-এ `supabase/update-v12.sql` চালান।
