@@ -52,3 +52,6 @@ Supabase SQL Editor-এ `supabase/update-v8.sql` চালান।
 
 ## থিম, Kalpurush ফন্ট, ঠিকানা ও ম্যাপ সার্চ
 Supabase SQL Editor-এ `supabase/update-v9.sql` চালান। থিম বদলাতে হেডারের ইমোজি বাটন চাপুন।
+
+## গ্রেড, স্টক, প্রতিযোগী, লগ
+Supabase SQL Editor-এ `supabase/update-v10.sql` চালান।
