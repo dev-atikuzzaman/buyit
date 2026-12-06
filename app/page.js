@@ -25,6 +25,7 @@ function dupGroups(list) {
   list.forEach((x, i) => { (g[f(i)] = g[f(i)] || []).push(x); });
   return Object.values(g).filter((a) => a.length > 1);
 }
+const NOTE_KEYS = ['note', 'visit_note'];
 const ivl = (g) => ({ A: 7, B: 15, C: 30 }[g] || 30);
 const ago = (n) => new Date(Date.now() - n * 864e5).toLocaleDateString('en-CA');
 const overdue = (x) => !x.last_visit || x.last_visit < ago(ivl(x.grade));
@@ -163,7 +164,7 @@ function Main({ user }) {
   };
   const F = {
     shops: ['দোকান', 'shops', [['name', 'দোকানের নাম *', 'text', 1], ['owner', 'মালিকের নাম'], ['phone', 'ফোন', 'tel'], ['grade', 'গ্রেড (ভিজিটের নিয়মিততা)', 'gr'], ['division', 'ঠিকানা', 'bd'], ['district', '', 'hid'], ['upazila', '', 'hid'], ['village', '', 'hid'], ['address', 'বিস্তারিত (রাস্তা/বাড়ি/দোকান নং)'], ['lat', 'লোকেশন', 'gps'], ['lng', '', 'hid'], ['area_id', 'এলাকা', 'sel'], ['last_visit', 'সর্বশেষ ভিজিট', 'date'], ['visit_note', 'ভিজিট নোট']]],
-    products: ['পণ্য', 'products', [['name', 'পণ্যের নাম *', 'text', 1], ['brand', 'ব্র্যান্ড'], ['category', 'ক্যাটাগরি'], ['price', 'দাম (৳)', 'number'], ['unit', 'একক (পিস/কার্টন)'], ['stock', 'মজুদ (ঐচ্ছিক, সংখ্যা)', 'number'], ['image_url', 'পণ্যের ছবি', 'img'], ['note', 'নোট']]],
+    products: ['পণ্য', 'products', [['name', 'পণ্যের নাম *', 'text', 1], ['brand', 'ব্র্যান্ড'], ['category', 'ক্যাটাগরি'], ['price', 'দাম (৳)', 'number'], ['unit', 'একক (পিস/কার্টন)'], ['stock', 'মজুদ (ঐচ্ছিক, সংখ্যা)', 'number'], ['barcode', 'বারকোড/QR কোড (ঐচ্ছিক)', 'bc'], ['image_url', 'পণ্যের ছবি', 'img'], ['note', 'নোট']]],
     areas: ['এলাকা', 'areas', [['name', 'এলাকার নাম *', 'text', 1]]],
     visits: ['ভিজিট', 'visits', [['shop_id', '', 'hid'], ['visited_on', 'ভিজিটের তারিখ', 'date', 1], ['note', 'ভিজিটের নোট (কী আলোচনা/অর্ডার হলো)'], ['next_visit', 'পরবর্তী ভিজিটের তারিখ (ঐচ্ছিক)', 'date'], ['photo_url', 'ভিজিটের ছবি', 'img'], ['lat', 'চেক-ইন', 'chk'], ['lng', '', 'hid'], ['dist_m', '', 'hid'], ['verified', '', 'hid']]],
     competitors: ['প্রতিযোগীর তথ্য', 'competitors', [['shop_id', '', 'hid'], ['brand', 'প্রতিযোগীর ব্র্যান্ড *', 'text', 1], ['product', 'পণ্য'], ['price', 'তাদের দাম (৳)', 'number'], ['seen_on', 'তারিখ', 'date'], ['note', 'নোট']]],
@@ -219,7 +220,7 @@ function Main({ user }) {
             <h2 className="font-bold text-accent">সাম্প্রতিক দোকান</h2>
             {shops.slice(0, 5).map((s) => <Shop key={s.id} s={s} del={del} can={admin || s.created_by === user.id} edit={(r) => setModal({ k: 'shops', row: r })} open={(r) => open('shops', r)} visit={(r) => setModal({ k: 'visits', row: { slat: r.lat, slng: r.lng, shop_id: r.id, visited_on: today } })} />)}
             {!shops.length && <p className="text-sm text-sub">এখনো কোনো দোকান নেই। আগে একটি এলাকা, তারপর দোকান যোগ করুন।</p>}
-            <p className="pt-4 text-center text-xs text-sub">ভার্সন ১৩ · প্রতিটি অ্যাকাউন্ট সম্পূর্ণ স্বাধীন</p>
+            <p className="pt-4 text-center text-xs text-sub">ভার্সন ১৪ · ভয়েস নোট, বারকোড স্ক্যান, দ্রুত অর্ডার</p>
           </>
         )}
         {tab === 'rep' && <Report shops={shops} prods={prods} areas={areas} users={users} admin={admin} vlog={visits} orders={orders} pays={pays} comp={comp} me={user.id} />}
@@ -256,11 +257,11 @@ function Main({ user }) {
           </button>
         ))}
       </nav>
-      {det && <Detail det={det} shops={shops} prods={prods} areas={areas} admin={admin} canShop={(x) => admin || x.created_by === user.id} back={() => history.back()} edit={(k, row) => setModal({ k, row })} del={del} open={open} visits={visits} orders={orders} pays={pays} comp={comp} addComp={(r) => setModal({ k: 'competitors', row: { shop_id: r.id, seen_on: today } })} users={users} me={user.id} addOrder={(r) => setModal({ k: 'order', row: { shop_id: r.id } })} addPay={(r) => setModal({ k: 'payments', row: { shop_id: r.id, paid_on: new Date().toLocaleDateString('en-CA') } })} addVisit={(r) => setModal({ k: 'visits', row: { slat: r.lat, slng: r.lng, shop_id: r.id, visited_on: new Date().toLocaleDateString('en-CA') } })} />}
+      {det && <Detail det={det} shops={shops} prods={prods} areas={areas} admin={admin} canShop={(x) => admin || x.created_by === user.id} back={() => history.back()} edit={(k, row) => setModal({ k, row })} del={del} open={open} visits={visits} orders={orders} pays={pays} comp={comp} addComp={(r) => setModal({ k: 'competitors', row: { shop_id: r.id, seen_on: today } })} users={users} me={user.id} addOrder={(r, items) => setModal({ k: 'order', row: { shop_id: r.id, prefill: items } })} addPay={(r) => setModal({ k: 'payments', row: { shop_id: r.id, paid_on: new Date().toLocaleDateString('en-CA') } })} addVisit={(r) => setModal({ k: 'visits', row: { slat: r.lat, slng: r.lng, shop_id: r.id, visited_on: new Date().toLocaleDateString('en-CA') } })} />}
       {modal?.k === 'dups' && <DupModal groups={dupG} areas={areas} visits={visits} orders={orders} onClose={() => setModal(null)} onDone={load} />}
       {modal?.k === 'route' && <RouteModal shops={shops} due={due.filter((x) => x.d <= today && (admin || x.mine === user.id))} onClose={() => setModal(null)} onOpen={(sh) => { setModal(null); open('shops', sh); }} />}
       {modal?.k === 'import' && <ImportModal areas={areas} shops={shops} onClose={() => setModal(null)} onSaved={load} />}
-      {modal?.k === 'order' && <OrderModal shop={modal.row.shop_id} prods={prods} onClose={() => setModal(null)} onSaved={load} onQueued={() => setPending(getQ().length)} />}
+      {modal?.k === 'order' && <OrderModal shop={modal.row.shop_id} prods={prods} orders={orders} prefill={modal.row.prefill} onClose={() => setModal(null)} onSaved={load} onQueued={() => setPending(getQ().length)} />}
       {modal && !['order', 'import', 'dups', 'route'].includes(modal.k) && <Modal cfg={F[modal.k]} init={modal.row} areas={areas} shops={shops} onClose={() => setModal(null)} onSaved={load} onQueued={() => setPending(getQ().length)} />}
     </div>
   );
@@ -285,7 +286,7 @@ function Shop({ s, del, edit, open, can, visit }) {
 }
 
 function Modal({ cfg, areas, init, shops, onClose, onSaved, onQueued }) {
-  const [title, table, fields] = cfg, id = init?.id, [v, setV] = useState(init || {}), [err, setErr] = useState(''), [pick, setPick] = useState(false);
+  const [title, table, fields] = cfg, id = init?.id, [v, setV] = useState(init || {}), [err, setErr] = useState(''), [pick, setPick] = useState(false), [scan, setScan] = useState(false);
   const save = async (e) => {
     e.preventDefault();
     const row = {}, vv = { ...v };
@@ -302,7 +303,9 @@ function Modal({ cfg, areas, init, shops, onClose, onSaved, onQueued }) {
     <div className="fixed inset-0 z-30 grid items-end bg-black/50 sm:place-items-center" onClick={onClose}>
       <form onClick={(e) => e.stopPropagation()} onSubmit={save} className="max-h-[90vh] w-full max-w-md space-y-3 overflow-auto rounded-t-3xl bg-surface p-5 sm:rounded-3xl">
         <h2 className="text-lg font-bold text-accent">{id ? 'এডিট' : 'নতুন'} {title}</h2>
-        {fields.map(([k, l, t, r]) => t === 'hid' ? null : t === 'gr' ? (
+        {fields.map(([k, l, t, r]) => t === 'hid' ? null : t === 'bc' ? (
+          <div key={k} className="flex gap-2"><input className={inp} placeholder={l} value={v.barcode || ''} onChange={(e) => setV({ ...v, barcode: e.target.value })} /><button type="button" className="shrink-0 rounded-xl bg-accent-soft px-3 text-lg" onClick={() => setScan(true)}>📷</button></div>
+        ) : t === 'gr' ? (
           <select key={k} className={inp} value={v.grade || ''} onChange={(e) => setV({ ...v, grade: e.target.value })}><option value="">গ্রেড (ঐচ্ছিক)</option><option value="A">A — প্রতি ৭ দিনে ভিজিট</option><option value="B">B — প্রতি ১৫ দিনে ভিজিট</option><option value="C">C — প্রতি ৩০ দিনে ভিজিট</option></select>
         ) : t === 'bd' ? <AddrField key={k} v={v} setV={setV} shops={shops} /> : t === 'chk' ? (
           <div key={k} className="space-y-1"><button type="button" className="rounded-xl bg-accent-soft px-3 py-2 text-sm font-semibold text-accent" onClick={() => navigator.geolocation.getCurrentPosition((g) => { const c = { lat: g.coords.latitude, lng: g.coords.longitude }, d = v.slat != null ? Math.round(km(c, { lat: v.slat, lng: v.slng }) * 1000) : null; setV({ ...v, ...c, dist_m: d, verified: d == null ? null : d <= 150 }); }, () => setErr('লোকেশন পাওয়া যায়নি। অনুমতি দিন ও GPS চালু করুন।'), { enableHighAccuracy: true, timeout: 15000 })}>📍 চেক-ইন করুন</button>
@@ -316,12 +319,13 @@ function Modal({ cfg, areas, init, shops, onClose, onSaved, onQueued }) {
             <option value="">{l} বেছে নিন</option>{areas.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
           </select>
         ) : (
-          (<label key={k} className="block text-xs text-sub">{t === 'date' && <span className="mb-1 block">{l}</span>}<input className={inp} type={t || 'text'} placeholder={l} required={!!r} defaultValue={v[k] ?? ''} onChange={(e) => setV({ ...v, [k]: e.target.value })} /></label>)
+          (NOTE_KEYS.includes(k) ? <VoiceInput key={k} value={v[k] || ''} onChange={(x) => setV({ ...v, [k]: x })} placeholder={l} /> : <label key={k} className="block text-xs text-sub">{t === 'date' && <span className="mb-1 block">{l}</span>}<input className={inp} type={t || 'text'} placeholder={l} required={!!r} defaultValue={v[k] ?? ''} onChange={(e) => setV({ ...v, [k]: e.target.value })} /></label>)
         ))}
         {err && <p className="text-sm text-danger">{err}</p>}
         <div className="flex gap-2"><button className={btn + ' flex-1'}>সংরক্ষণ করুন</button><button type="button" className="rounded-xl bg-alt px-4" onClick={onClose}>বাতিল</button></div>
       </form>
       {pick && <MapPicker q0={[v.name, v.village, v.upazila, v.district].filter(Boolean).join(' ')} init={v.lat != null ? { lat: Number(v.lat), lng: Number(v.lng) } : null} onClose={() => setPick(false)} onPick={(lat, lng) => { setV({ ...v, lat, lng }); setPick(false); }} />}
+      {scan && <Scanner onCode={(c) => { setV({ ...v, barcode: c }); setScan(false); }} onClose={() => setScan(false)} />}
     </div>
   );
 }
@@ -415,7 +419,7 @@ function Detail({ det, shops, prods, areas, admin, canShop, back, edit, del, ope
   const info = k === 'shops'
     ? [['মালিক', row.owner], ['ফোন', row.phone], ['বিভাগ', row.division], ['জেলা', row.district], ['উপজেলা', row.upazila], ['গ্রাম/মহল্লা', row.village], ['বিস্তারিত ঠিকানা', row.address], ['এলাকা', row.areas?.name], ['গ্রেড', row.grade ? `${row.grade} (প্রতি ${ivl(row.grade)} দিনে ভিজিট)` : ''], ['লোকেশন', row.lat != null ? `${Number(row.lat).toFixed(5)}, ${Number(row.lng).toFixed(5)}` : ''], ['সর্বশেষ ভিজিট', row.last_visit], ['নোট', row.visit_note], ['পরবর্তী ভিজিট', vs[0]?.next_visit]]
     : k === 'products'
-      ? [['ব্র্যান্ড', row.brand], ['ক্যাটাগরি', row.category], ['দাম', row.price != null ? `৳${row.price}` : ''], ['একক', row.unit], ['স্টক', row.stock != null ? String(row.stock) : ''], ['নোট', row.note]]
+      ? [['ব্র্যান্ড', row.brand], ['ক্যাটাগরি', row.category], ['দাম', row.price != null ? `৳${row.price}` : ''], ['একক', row.unit], ['স্টক', row.stock != null ? String(row.stock) : ''], ['বারকোড', row.barcode], ['নোট', row.note]]
       : [['দোকানের সংখ্যা', shops.filter((x) => x.area_id === row.id).length]];
   return (
     <div className="bg-page fixed inset-0 z-20 overflow-auto">
@@ -458,7 +462,7 @@ function Detail({ det, shops, prods, areas, admin, canShop, back, edit, del, ope
                   <p className="text-xs text-sub">{(o.items || []).map((i) => `${i.name}×${i.qty}`).join(', ')}</p>
                   {o.discount > 0 && <p className="text-xs">ছাড়: ৳{o.discount}</p>}
                   {o.paid > 0 && <p className="text-xs">নগদ/অগ্রিম: ৳{o.paid}</p>}
-                  <div className="mt-1 flex gap-4 text-xs"><button className="font-semibold text-accent" onClick={() => printSlip(row, o, nm(o.user_id))}>📄 স্লিপ PDF</button><a className="font-semibold text-accent" target="_blank" rel="noreferrer" href={waUrl(row, o)}>💬 WhatsApp</a></div>
+                  <div className="mt-1 flex gap-4 text-xs"><button className="font-semibold text-accent" onClick={() => addOrder(row, o.items)}>🔁 আবার অর্ডার</button><button className="font-semibold text-accent" onClick={() => printSlip(row, o, nm(o.user_id))}>📄 স্লিপ PDF</button><a className="font-semibold text-accent" target="_blank" rel="noreferrer" href={waUrl(row, o)}>💬 WhatsApp</a></div>
                   {(o.user_id === me || admin) && <button className="text-xs text-danger" onClick={() => del('orders', o.id)}>মুছুন</button>}
                 </div>
               ))}
@@ -512,14 +516,23 @@ function Users({ users, me }) {
   );
 }
 
-function OrderModal({ shop, prods, onClose, onSaved, onQueued }) {
-  const [rows, setRows] = useState([{ pid: '', qty: 1 }]), [paid, setPaid] = useState(''), [note, setNote] = useState(''), [err, setErr] = useState(''), [disc, setDisc] = useState('');
-  const items = rows.filter((r) => r.pid).map((r) => { const p = prods.find((x) => x.id === r.pid); return { name: p.name, qty: Number(r.qty) || 1, price: Number(p.price) || 0, pid: p.id }; });
+function OrderModal({ shop, prods, orders, prefill, onClose, onSaved, onQueued }) {
+  const toRows = (items) => (items || []).map((i) => { const p = prods.find((x) => x.id === i.pid) || prods.find((x) => x.name === i.name); return p ? { pid: p.id, qty: Number(i.qty) || 1 } : null; }).filter(Boolean);
+  const last = orders.find((o) => o.shop_id === shop);
+  const [rows, setRows] = useState(toRows(prefill)), [paid, setPaid] = useState(''), [note, setNote] = useState(''), [err, setErr] = useState(''), [disc, setDisc] = useState(''), [q, setQ] = useState(''), [scan, setScan] = useState(false), [smsg, setSmsg] = useState('');
+  const add = (pid) => setRows((rs) => (rs.some((r) => r.pid === pid) ? rs.map((r) => (r.pid === pid ? { ...r, qty: Number(r.qty) + 1 } : r)) : [...rs, { pid, qty: 1 }]));
+  const setQty = (pid, val) => setRows((rs) => rs.map((r) => (r.pid === pid ? { ...r, qty: val } : r)));
+  const items = rows.map((r) => { const p = prods.find((x) => x.id === r.pid); return { name: p.name, qty: Number(r.qty) || 1, price: Number(p.price) || 0, pid: p.id }; });
   const sub = items.reduce((a, i) => a + i.qty * i.price, 0), total = Math.max(0, sub - (Number(disc) || 0));
-  const up2 = (i, f, val) => setRows(rows.map((r, j) => (j === i ? { ...r, [f]: val } : r)));
+  const hits = q.trim() ? prods.filter((p) => `${p.name} ${p.brand || ''} ${p.category || ''} ${p.barcode || ''}`.toLowerCase().includes(q.trim().toLowerCase())).slice(0, 8) : [];
+  const freq = (() => { const m = {}; orders.forEach((o) => (o.items || []).forEach((i) => { const k = i.pid || i.name; m[k] = (m[k] || 0) + Number(i.qty || 1); })); return Object.entries(m).sort((a, b) => b[1] - a[1]).map(([k]) => prods.find((p) => p.id === k || p.name === k)).filter(Boolean).slice(0, 8); })();
+  const onCode = (code) => {
+    const p = prods.find((x) => String(x.barcode || '').trim() === String(code).trim());
+    if (p) { add(p.id); setSmsg(`✅ ${p.name} যোগ হয়েছে`); navigator.vibrate?.(60); } else setSmsg(`⚠️ কোড ${code}-এর কোনো পণ্য নেই`);
+  };
   const save = async (e) => {
     e.preventDefault();
-    if (!items.length) return setErr('অন্তত একটি পণ্য বাছুন');
+    if (!items.length) return setErr('অন্তত একটি পণ্য যোগ করুন');
     const row = { shop_id: shop, items, total, discount: Number(disc) || 0, paid: Number(paid) || 0, note: note || null };
     const { error } = await supabase.from('orders').insert(row);
     if (!error) { onSaved(); onClose(); return; }
@@ -527,23 +540,36 @@ function OrderModal({ shop, prods, onClose, onSaved, onQueued }) {
   };
   return (
     <div className="fixed inset-0 z-30 grid items-end bg-black/50 sm:place-items-center" onClick={onClose}>
-      <form onClick={(e) => e.stopPropagation()} onSubmit={save} className="max-h-[90vh] w-full max-w-md space-y-3 overflow-auto rounded-t-3xl bg-surface p-5 sm:rounded-3xl">
+      <form onClick={(e) => e.stopPropagation()} onSubmit={save} className="max-h-[92vh] w-full max-w-md space-y-3 overflow-auto rounded-t-3xl bg-surface p-5 sm:rounded-3xl">
         <h2 className="text-lg font-bold text-accent">নতুন অর্ডার</h2>
-        {rows.map((r, i) => (
-          <div key={i} className="flex gap-2">
-            <select className={inp} value={r.pid} onChange={(e) => up2(i, 'pid', e.target.value)}><option value="">পণ্য বাছুন</option>{prods.map((p) => <option key={p.id} value={p.id}>{p.name}{p.price != null ? ` (৳${p.price})` : ''}</option>)}</select>
-            <input className={inp + ' !w-20'} type="number" min="1" value={r.qty} onChange={(e) => up2(i, 'qty', e.target.value)} />
-          </div>
-        ))}
-        <button type="button" className="text-sm font-semibold text-accent" onClick={() => setRows([...rows, { pid: '', qty: 1 }])}>+ আরেকটি পণ্য</button>
-        {rows.filter((r) => r.pid).map((r, i) => { const pr = prods.find((x) => x.id === r.pid); return pr && pr.stock != null && Number(r.qty) > pr.stock ? <p key={i} className="text-xs text-danger">⚠️ {pr.name}: মজুদে মাত্র {pr.stock}টি আছে</p> : null; })}
+        <div className="flex gap-2"><input className={inp} placeholder="🔍 পণ্য খুঁজুন (নাম/ব্র্যান্ড/বারকোড)" value={q} onChange={(e) => setQ(e.target.value)} /><button type="button" title="বারকোড স্ক্যান" className="shrink-0 rounded-xl bg-accent-soft px-3 text-lg" onClick={() => { setSmsg(''); setScan(true); }}>📷</button></div>
+        {hits.length > 0 && <div className="rounded-xl border border-line">{hits.map((p) => <button type="button" key={p.id} onClick={() => { add(p.id); setQ(''); }} className="flex w-full justify-between gap-2 border-b border-line px-3 py-2 text-left text-sm last:border-0"><span className="min-w-0"><b className="block truncate">{p.name}</b><span className="text-xs text-sub">{[p.brand, p.unit].filter(Boolean).join(' · ')}</span></span><span className="shrink-0 text-accent">{p.price != null ? `৳${p.price}` : ''}</span></button>)}</div>}
+        {q.trim() && !hits.length && <p className="text-xs text-sub">কোনো পণ্য পাওয়া যায়নি।</p>}
+        {!q.trim() && freq.length > 0 && <div><p className="mb-1 text-xs text-sub">⭐ প্রায়ই অর্ডার হয় (চাপলে যোগ হবে)</p><div className="flex flex-wrap gap-2">{freq.map((p) => <button type="button" key={p.id} onClick={() => add(p.id)} className="rounded-full border border-line bg-alt px-3 py-1 text-xs">+ {p.name}</button>)}</div></div>}
+        {last && <button type="button" className="text-sm font-semibold text-accent" onClick={() => setRows(toRows(last.items))}>🔁 এই দোকানের গত অর্ডার ({last.ordered_on}) কপি করুন</button>}
+        {rows.map((r) => {
+          const p = prods.find((x) => x.id === r.pid);
+          return (
+            <div key={r.pid} className="space-y-1 rounded-xl border border-line bg-alt p-2 text-sm">
+              <div className="flex items-center gap-2">
+                <span className="min-w-0 flex-1"><b className="block truncate">{p.name}</b><span className="text-xs text-sub">৳{p.price ?? 0}{p.stock != null ? ` · স্টক ${p.stock}` : ''}</span></span>
+                <button type="button" className="h-8 w-8 rounded-lg bg-surface" onClick={() => setQty(p.id, Math.max(1, Number(r.qty) - 1))}>−</button>
+                <input className="w-12 rounded-lg border border-line bg-surface p-1 text-center text-main" type="number" min="1" value={r.qty} onChange={(e) => setQty(p.id, e.target.value)} />
+                <button type="button" className="h-8 w-8 rounded-lg bg-surface" onClick={() => setQty(p.id, Number(r.qty) + 1)}>+</button>
+                <button type="button" className="px-1 text-danger" onClick={() => setRows(rows.filter((x) => x.pid !== r.pid))}>✕</button>
+              </div>
+              {p.stock != null && Number(r.qty) > p.stock && <p className="text-xs text-danger">⚠️ মজুদে মাত্র {p.stock}টি আছে</p>}
+            </div>
+          );
+        })}
         <input className={inp} type="number" placeholder="ছাড়/ডিসকাউন্ট (৳)" value={disc} onChange={(e) => setDisc(e.target.value)} />
         <p className="text-right text-lg font-bold text-accent">{Number(disc) > 0 ? `ছাড় ৳${disc} · ` : ''}মোট ৳{total}</p>
         <input className={inp} type="number" placeholder="নগদ/অগ্রিম পেয়েছেন (৳)" value={paid} onChange={(e) => setPaid(e.target.value)} />
-        <input className={inp} placeholder="নোট" value={note} onChange={(e) => setNote(e.target.value)} />
+        <VoiceInput value={note} onChange={setNote} placeholder="নোট (মুখে বলেও লিখতে পারেন 🎤)" />
         {err && <p className="text-sm text-danger">{err}</p>}
         <div className="flex gap-2"><button className={btn + ' flex-1'}>অর্ডার সংরক্ষণ</button><button type="button" className="rounded-xl bg-alt px-4" onClick={onClose}>বাতিল</button></div>
       </form>
+      {scan && <Scanner onCode={onCode} msg={smsg} onClose={() => setScan(false)} />}
     </div>
   );
 }
@@ -579,7 +605,7 @@ function MapView({ shops, open, pos }) {
 
 const ALIAS = {
   shops: { name: ['দোকান', 'name', 'shop'], owner: ['মালিক', 'owner'], phone: ['ফোন', 'মোবাইল', 'phone', 'mobile'], address: ['ঠিকানা', 'address'], grade: ['গ্রেড', 'grade'], division: ['বিভাগ', 'division'], district: ['জেলা', 'district'], upazila: ['উপজেলা', 'upazila'], village: ['গ্রাম', 'village'], area: ['এলাকা', 'area'], last_visit: ['সর্বশেষ ভিজিট', 'last_visit'], visit_note: ['নোট', 'note'] },
-  products: { name: ['পণ্য', 'name', 'product'], brand: ['ব্র্যান্ড', 'brand'], category: ['ক্যাটাগরি', 'category'], price: ['দাম', 'price'], unit: ['একক', 'unit'], note: ['নোট', 'note'] },
+  products: { name: ['পণ্য', 'name', 'product'], brand: ['ব্র্যান্ড', 'brand'], category: ['ক্যাটাগরি', 'category'], price: ['দাম', 'price'], barcode: ['বারকোড', 'barcode'], unit: ['একক', 'unit'], note: ['নোট', 'note'] },
 };
 function parseCsv(t) {
   const rows = []; let r = [], c = '', q = false; t = t.replace(/^\uFEFF/, '');
@@ -863,6 +889,61 @@ function MyTarget({ vlog, orders, me }) {
       <div className="mt-3 flex gap-2">
         <input key={`v${t.visits ?? ''}`} className={inp} type="number" placeholder="ভিজিট টার্গেট" defaultValue={t.visits ?? ''} onBlur={(e) => save('visits', e.target.value)} />
         <input key={`s${t.sales ?? ''}`} className={inp} type="number" placeholder="বিক্রির টার্গেট ৳" defaultValue={t.sales ?? ''} onBlur={(e) => save('sales', e.target.value)} />
+      </div>
+    </div>
+  );
+}
+
+function VoiceInput({ value, onChange, placeholder }) {
+  const [on, setOn] = useState(false), rec = useRef(null);
+  const SR = typeof window !== 'undefined' && (window.SpeechRecognition || window.webkitSpeechRecognition);
+  const toggle = () => {
+    if (on) { rec.current?.stop(); return; }
+    const r = new SR(); r.lang = 'bn-BD'; r.continuous = true; r.interimResults = false;
+    let base = value ? value.trim() + ' ' : '';
+    r.onresult = (e) => { let t = ''; for (let i = e.resultIndex; i < e.results.length; i++) if (e.results[i].isFinal) t += e.results[i][0].transcript; if (t) { base += t.trim() + ' '; onChange(base.trim()); } };
+    r.onend = () => setOn(false);
+    r.onerror = (e) => { setOn(false); if (e.error === 'not-allowed') alert('মাইক্রোফোনের অনুমতি দিন'); else if (e.error === 'network') alert('ভয়েস টাইপিংয়ে ইন্টারনেট লাগে'); };
+    rec.current = r; r.start(); setOn(true);
+  };
+  return (
+    <div className="relative">
+      <textarea rows={2} className={inp + (SR ? ' pr-12' : '')} placeholder={placeholder} value={value} onChange={(e) => onChange(e.target.value)} />
+      {SR && <button type="button" title="মুখে বলুন (বাংলা)" onClick={toggle} className={`absolute right-2 top-2 grid h-9 w-9 place-items-center rounded-full text-lg ${on ? 'animate-pulse bg-danger text-inverse' : 'bg-accent-soft text-accent'}`}>🎤</button>}
+      {on && <p className="mt-1 text-xs text-danger">🔴 শুনছি… বাংলায় বলুন, শেষ হলে 🎤 আবার চাপুন</p>}
+    </div>
+  );
+}
+
+function Scanner({ onCode, onClose, msg }) {
+  const vid = useRef(null), cb = useRef(onCode), last = useRef({ c: '', t: 0 }), [err, setErr] = useState('');
+  cb.current = onCode;
+  useEffect(() => {
+    let stop = false, stream, ctl;
+    const fire = (c) => { if (stop || (c === last.current.c && Date.now() - last.current.t < 2500)) return; last.current = { c, t: Date.now() }; cb.current(c); };
+    (async () => {
+      try {
+        if ('BarcodeDetector' in window) {
+          const det = new window.BarcodeDetector();
+          stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' } });
+          vid.current.srcObject = stream; await vid.current.play();
+          const tick = async () => { if (stop) return; try { const r = await det.detect(vid.current); if (r[0]?.rawValue) fire(r[0].rawValue); } catch {} setTimeout(tick, 250); };
+          tick();
+        } else {
+          const { BrowserMultiFormatReader } = await import('@zxing/browser');
+          ctl = await new BrowserMultiFormatReader().decodeFromVideoDevice(undefined, vid.current, (res) => { if (res) fire(res.getText()); });
+        }
+      } catch { setErr('ক্যামেরা চালু করা যায়নি। ক্যামেরার অনুমতি দিন।'); }
+    })();
+    return () => { stop = true; stream?.getTracks().forEach((t) => t.stop()); ctl?.stop(); };
+  }, []);
+  return (
+    <div className="fixed inset-0 z-50 flex flex-col bg-black" onClick={(e) => e.stopPropagation()}>
+      <video ref={vid} className="min-h-0 flex-1 object-cover" playsInline muted />
+      <div className="pointer-events-none absolute inset-x-8 top-1/3 h-32 rounded-2xl border-2 border-white/80" />
+      <div className="space-y-2 bg-black p-4 text-center text-sm text-white">
+        <p>{err || msg || 'বারকোড বা QR কোডের ওপর ক্যামেরা ধরুন'}</p>
+        <button type="button" className="rounded-xl bg-white px-6 py-2 font-semibold text-black" onClick={onClose}>✔ শেষ</button>
       </div>
     </div>
   );
