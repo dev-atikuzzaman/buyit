@@ -25,16 +25,28 @@ function dupGroups(list) {
   list.forEach((x, i) => { (g[f(i)] = g[f(i)] || []).push(x); });
   return Object.values(g).filter((a) => a.length > 1);
 }
+const ivl = (g) => ({ A: 7, B: 15, C: 30 }[g] || 30);
+const ago = (n) => new Date(Date.now() - n * 864e5).toLocaleDateString('en-CA');
+const overdue = (x) => !x.last_visit || x.last_visit < ago(ivl(x.grade));
+const waTo = (shop, text) => { let n = String(shop.phone || '').replace(/\D/g, ''); if (n.startsWith('0')) n = '88' + n; return `https://wa.me/${n}?text=${encodeURIComponent(text)}`; };
+const catalogText = (shop, prods) => `আসসালামু আলাইকুম, ${shop.owner || shop.name}।\nআমাদের পণ্যের তালিকা:\n` + prods.filter((p) => p.price != null).slice(0, 40).map((p) => `• ${p.name}${p.brand ? ` (${p.brand})` : ''} — ৳${p.price}${p.unit ? `/${p.unit}` : ''}`).join('\n') + '\n\nঅর্ডার করতে জানাবেন। ধন্যবাদ!';
+const dueText = (shop, due) => `আসসালামু আলাইকুম, ${shop.owner || shop.name}।\n${shop.name}-এর বর্তমান বাকি ৳${due}। সুবিধামতো পরিশোধের অনুরোধ রইল। ধন্যবাদ!`;
+const order = (pts, from) => { const left = [...pts], out = []; let cur = from; while (left.length) { let bi = 0; if (cur) left.forEach((x, i) => { if (km(cur, x) < km(cur, left[bi])) bi = i; }); const n = left.splice(bi, 1)[0]; out.push(n); cur = n; } return out; };
+function openPrint(html) {
+  const w = window.open('', '_blank'); if (!w) return alert('পপ-আপ ব্লক হয়েছে, অনুমতি দিন');
+  w.document.write(`<!doctype html><meta charset="utf-8"><title>রিপোর্ট</title><style>body{font-family:sans-serif;padding:20px;max-width:640px;margin:auto}h2{color:#2F7A66}table{width:100%;border-collapse:collapse;margin:6px 0 14px}td{border-bottom:1px solid #ddd;padding:6px}.r{text-align:right}</style>${html}`);
+  w.document.close(); w.focus(); setTimeout(() => w.print(), 400);
+}
 const esc = (t) => String(t ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const waUrl = (shop, o) => {
-  const lines = ['📦 অর্ডার স্লিপ', `দোকান: ${shop.name}`, `তারিখ: ${o.ordered_on}`, ...(o.items || []).map((i) => `• ${i.name} × ${i.qty} = ৳${i.qty * i.price}`), `মোট: ৳${o.total}`, `নগদ/অগ্রিম: ৳${o.paid || 0}`, `এই অর্ডারের বাকি: ৳${o.total - (o.paid || 0)}`];
+  const lines = ['📦 অর্ডার স্লিপ', `দোকান: ${shop.name}`, `তারিখ: ${o.ordered_on}`, ...(o.items || []).map((i) => `• ${i.name} × ${i.qty} = ৳${i.qty * i.price}`), ...(o.discount > 0 ? [`ছাড়: ৳${o.discount}`] : []), `মোট: ৳${o.total}`, `নগদ/অগ্রিম: ৳${o.paid || 0}`, `এই অর্ডারের বাকি: ৳${o.total - (o.paid || 0)}`];
   let n = String(shop.phone || '').replace(/\D/g, ''); if (n.startsWith('0')) n = '88' + n;
   return `https://wa.me/${n}?text=${encodeURIComponent(lines.join('\n'))}`;
 };
 function printSlip(shop, o, by) {
   const rows = (o.items || []).map((i) => `<tr><td>${esc(i.name)}</td><td>${i.qty}</td><td>৳${i.price}</td><td>৳${i.qty * i.price}</td></tr>`).join('');
   const w = window.open('', '_blank'); if (!w) return alert('পপ-আপ ব্লক হয়েছে, অনুমতি দিন');
-  w.document.write(`<!doctype html><meta charset="utf-8"><title>অর্ডার স্লিপ</title><style>body{font-family:sans-serif;padding:20px;max-width:520px;margin:auto}h2{color:#2F7A66}table{width:100%;border-collapse:collapse;margin:12px 0}td,th{border-bottom:1px solid #ddd;padding:6px;text-align:left}.r{text-align:right}</style><h2>অর্ডার স্লিপ</h2><p><b>${esc(shop.name)}</b><br>${esc(addr(shop))}<br>${esc(shop.phone)}</p><p>তারিখ: ${esc(o.ordered_on)}</p><table><tr><th>পণ্য</th><th>পরিমাণ</th><th>দাম</th><th>মোট</th></tr>${rows}</table><p class="r"><b>সর্বমোট: ৳${o.total}</b><br>নগদ/অগ্রিম: ৳${o.paid || 0}<br><b>এই অর্ডারের বাকি: ৳${o.total - (o.paid || 0)}</b></p><p>প্রতিনিধি: ${esc(by)}</p>`);
+  w.document.write(`<!doctype html><meta charset="utf-8"><title>অর্ডার স্লিপ</title><style>body{font-family:sans-serif;padding:20px;max-width:520px;margin:auto}h2{color:#2F7A66}table{width:100%;border-collapse:collapse;margin:12px 0}td,th{border-bottom:1px solid #ddd;padding:6px;text-align:left}.r{text-align:right}</style><h2>অর্ডার স্লিপ</h2><p><b>${esc(shop.name)}</b><br>${esc(addr(shop))}<br>${esc(shop.phone)}</p><p>তারিখ: ${esc(o.ordered_on)}</p><table><tr><th>পণ্য</th><th>পরিমাণ</th><th>দাম</th><th>মোট</th></tr>${rows}</table><p class="r">${o.discount > 0 ? `ছাড়: ৳${o.discount}<br>` : ''}<b>সর্বমোট: ৳${o.total}</b><br>নগদ/অগ্রিম: ৳${o.paid || 0}<br><b>এই অর্ডারের বাকি: ৳${o.total - (o.paid || 0)}</b></p><p>প্রতিনিধি: ${esc(by)}</p>`);
   w.document.close(); w.focus(); setTimeout(() => w.print(), 400);
 }
 const mapUrl = (x) => x.lat != null && x.lng != null ? `https://www.google.com/maps/search/?api=1&query=${x.lat},${x.lng}` : `https://www.google.com/maps/search/${encodeURIComponent(`${x.name} ${addr(x)}`)}`;
@@ -89,7 +101,7 @@ function Main({ user }) {
   const [q, setQ] = useState(''), [af, setAf] = useState(''), [modal, setModal] = useState(null);
   const [pending, setPending] = useState(0), [online, setOnline] = useState(true);
   const [role, setRole] = useState('staff'), [users, setUsers] = useState([]), [det, setDet] = useState(null), [visits, setVisits] = useState([]);
-  const [perm, setPerm] = useState(''), [sa, setSa] = useState([]), [pos, setPos] = useState(null), [orders, setOrders] = useState([]), [pays, setPays] = useState([]), [view, setView] = useState('list'), [lf, setLf] = useState({});
+  const [perm, setPerm] = useState(''), [sa, setSa] = useState([]), [pos, setPos] = useState(null), [orders, setOrders] = useState([]), [pays, setPays] = useState([]), [view, setView] = useState('list'), [lf, setLf] = useState({}), [comp, setComp] = useState([]);
   const admin = role === 'admin';
   const load = async () => {
     const [a, s, p] = await Promise.all([
@@ -97,11 +109,12 @@ function Main({ user }) {
       supabase.from('shops').select('*,areas(name)').order('created_at', { ascending: false }),
       supabase.from('products').select('*').order('name'),
     ]);
-    if (a.error || s.error || p.error) { try { const c = JSON.parse(localStorage.getItem('fc') || '{}'); setAreas(c.a || []); setShops(c.s || []); setProds(c.p || []); setVisits(c.v || []); setOrders(c.o || []); setPays(c.y || []); } catch {} return; }
+    if (a.error || s.error || p.error) { try { const c = JSON.parse(localStorage.getItem('fc') || '{}'); setAreas(c.a || []); setShops(c.s || []); setProds(c.p || []); setVisits(c.v || []); setOrders(c.o || []); setPays(c.y || []); setComp(c.c || []); } catch {} return; }
     const vs = await supabase.from('visits').select('*').order('visited_on', { ascending: false }).limit(2000), vd = vs.data || [];
     const os = await supabase.from('orders').select('*').order('ordered_on', { ascending: false }).limit(2000), ys = await supabase.from('payments').select('*').limit(2000), od = os.data || [], yd = ys.data || [];
-    setAreas(a.data); setShops(s.data); setProds(p.data); setVisits(vd); setOrders(od); setPays(yd);
-    try { localStorage.setItem('fc', JSON.stringify({ a: a.data, s: s.data, p: p.data, v: vd, o: od, y: yd })); } catch {}
+    const cs = await supabase.from('competitors').select('*').order('seen_on', { ascending: false }).limit(2000), cd = cs.data || [];
+    setAreas(a.data); setShops(s.data); setProds(p.data); setVisits(vd); setOrders(od); setPays(yd); setComp(cd);
+    try { localStorage.setItem('fc', JSON.stringify({ a: a.data, s: s.data, p: p.data, v: vd, o: od, y: yd, c: cd })); } catch {}
   };
   const flush = async () => {
     if (!navigator.onLine) return;
@@ -148,10 +161,11 @@ function Main({ user }) {
     { const u = await supabase.from('profiles').select('*').order('created_at'); setUsers(u.data || []); const x = await supabase.from('staff_areas').select('*'); setSa(x.data || []); }
   };
   const F = {
-    shops: ['দোকান', 'shops', [['name', 'দোকানের নাম *', 'text', 1], ['owner', 'মালিকের নাম'], ['phone', 'ফোন', 'tel'], ['division', 'ঠিকানা', 'bd'], ['district', '', 'hid'], ['upazila', '', 'hid'], ['village', '', 'hid'], ['address', 'বিস্তারিত (রাস্তা/বাড়ি/দোকান নং)'], ['lat', 'লোকেশন', 'gps'], ['lng', '', 'hid'], ['area_id', 'এলাকা', 'sel'], ['last_visit', 'সর্বশেষ ভিজিট', 'date'], ['visit_note', 'ভিজিট নোট']]],
-    products: ['পণ্য', 'products', [['name', 'পণ্যের নাম *', 'text', 1], ['brand', 'ব্র্যান্ড'], ['category', 'ক্যাটাগরি'], ['price', 'দাম (৳)', 'number'], ['unit', 'একক (পিস/কার্টন)'], ['image_url', 'পণ্যের ছবি', 'img'], ['note', 'নোট']]],
+    shops: ['দোকান', 'shops', [['name', 'দোকানের নাম *', 'text', 1], ['owner', 'মালিকের নাম'], ['phone', 'ফোন', 'tel'], ['grade', 'গ্রেড (ভিজিটের নিয়মিততা)', 'gr'], ['division', 'ঠিকানা', 'bd'], ['district', '', 'hid'], ['upazila', '', 'hid'], ['village', '', 'hid'], ['address', 'বিস্তারিত (রাস্তা/বাড়ি/দোকান নং)'], ['lat', 'লোকেশন', 'gps'], ['lng', '', 'hid'], ['area_id', 'এলাকা', 'sel'], ['last_visit', 'সর্বশেষ ভিজিট', 'date'], ['visit_note', 'ভিজিট নোট']]],
+    products: ['পণ্য', 'products', [['name', 'পণ্যের নাম *', 'text', 1], ['brand', 'ব্র্যান্ড'], ['category', 'ক্যাটাগরি'], ['price', 'দাম (৳)', 'number'], ['unit', 'একক (পিস/কার্টন)'], ['stock', 'মজুদ (ঐচ্ছিক, সংখ্যা)', 'number'], ['image_url', 'পণ্যের ছবি', 'img'], ['note', 'নোট']]],
     areas: ['এলাকা', 'areas', [['name', 'এলাকার নাম *', 'text', 1]]],
     visits: ['ভিজিট', 'visits', [['shop_id', '', 'hid'], ['visited_on', 'ভিজিটের তারিখ', 'date', 1], ['note', 'ভিজিটের নোট (কী আলোচনা/অর্ডার হলো)'], ['next_visit', 'পরবর্তী ভিজিটের তারিখ (ঐচ্ছিক)', 'date'], ['photo_url', 'ভিজিটের ছবি', 'img'], ['lat', 'চেক-ইন', 'chk'], ['lng', '', 'hid'], ['dist_m', '', 'hid'], ['verified', '', 'hid']]],
+    competitors: ['প্রতিযোগীর তথ্য', 'competitors', [['shop_id', '', 'hid'], ['brand', 'প্রতিযোগীর ব্র্যান্ড *', 'text', 1], ['product', 'পণ্য'], ['price', 'তাদের দাম (৳)', 'number'], ['seen_on', 'তারিখ', 'date'], ['note', 'নোট']]],
     payments: ['আদায়', 'payments', [['shop_id', '', 'hid'], ['amount', 'আদায়ের পরিমাণ (৳) *', 'number', 1], ['paid_on', 'তারিখ', 'date', 1], ['note', 'নোট']]],
   };
   const nav = [['home', 'হোম', '🏠'], ['shops', 'দোকান', '🏪'], ['prods', 'পণ্য', '📦'], ['rep', 'রিপোর্ট', '📊'], ...(admin ? [['users', 'ইউজার', '👥']] : [])];
@@ -184,7 +198,8 @@ function Main({ user }) {
               ))}
             </div>
             <div className="flex flex-wrap gap-2">
-              {Object.keys(F).filter((k) => !['visits', 'payments'].includes(k) && (admin || k === 'shops')).map((k) => <button key={k} className={btn} onClick={() => setModal({ k })}>+ নতুন {F[k][0]}</button>)}
+              {Object.keys(F).filter((k) => !['visits', 'payments', 'competitors'].includes(k) && (admin || k === 'shops')).map((k) => <button key={k} className={btn} onClick={() => setModal({ k })}>+ নতুন {F[k][0]}</button>)}
+              <button className="rounded-xl bg-accent-soft px-4 py-2.5 font-semibold text-accent" onClick={() => setModal({ k: 'route' })}>🧭 আজকের রুট</button>
               {admin && <button className="rounded-xl bg-accent-soft px-4 py-2.5 font-semibold text-accent" onClick={() => setModal({ k: 'import' })}>⬆️ Excel/CSV ইম্পোর্ট</button>}
             </div>
             {admin && dupG.length > 0 && <button className="w-full rounded-xl border border-line bg-danger-soft p-3 text-sm font-semibold text-danger" onClick={() => setModal({ k: 'dups' })}>⚠️ {dupG.length}টি সম্ভাব্য ডুপ্লিকেট দোকান, দেখুন ও এক করুন</button>}
@@ -201,12 +216,12 @@ function Main({ user }) {
             )}
             {areas.length > 0 && <div className="flex flex-wrap gap-2">{areas.map((a) => <button key={a.id} className="rounded-full bg-accent-soft px-3 py-1 text-sm text-accent" onClick={() => open('areas', a)}>{a.name}</button>)}</div>}
             <h2 className="font-bold text-accent">সাম্প্রতিক দোকান</h2>
-            {shops.slice(0, 5).map((s) => <Shop key={s.id} s={s} del={del} can={admin || s.created_by === user.id} edit={(r) => setModal({ k: 'shops', row: r })} open={(r) => open('shops', r)} />)}
+            {shops.slice(0, 5).map((s) => <Shop key={s.id} s={s} del={del} can={admin || s.created_by === user.id} edit={(r) => setModal({ k: 'shops', row: r })} open={(r) => open('shops', r)} visit={(r) => setModal({ k: 'visits', row: { slat: r.lat, slng: r.lng, shop_id: r.id, visited_on: today } })} />)}
             {!shops.length && <p className="text-sm text-sub">এখনো কোনো দোকান নেই। আগে একটি এলাকা, তারপর দোকান যোগ করুন।</p>}
-            <p className="pt-4 text-center text-xs text-sub">ভার্সন ১০ · ঠিকানা (বিভাগ→গ্রাম) ও ম্যাপ সার্চ যুক্ত</p>
+            <p className="pt-4 text-center text-xs text-sub">ভার্সন ১২ · গ্রেড, স্টক-ডিসকাউন্ট, প্রতিযোগী, অ্যাক্টিভিটি লগ</p>
           </>
         )}
-        {tab === 'rep' && <Report shops={shops} prods={prods} areas={areas} users={users} admin={admin} vlog={visits} orders={orders} pays={pays} me={user.id} />}
+        {tab === 'rep' && <Report shops={shops} prods={prods} areas={areas} users={users} admin={admin} vlog={visits} orders={orders} pays={pays} comp={comp} me={user.id} />}
         {tab === 'users' && admin && <Users users={users} me={user.id} reload={loadMe} areas={areas} sa={sa} />}
         {tab === 'shops' && (<><details className="rounded-xl border border-line bg-surface p-3" open={!!lf.division}>
             <summary className="cursor-pointer text-sm font-semibold text-accent">📍 বিভাগ / জেলা / উপজেলা অনুযায়ী ফিল্টার{lf.division ? ` (${[lf.division, lf.district, lf.upazila].filter(Boolean).join(' › ')})` : ''}</summary>
@@ -216,13 +231,14 @@ function Main({ user }) {
               <select className={inp} disabled={!dsf} value={lf.upazila || ''} onChange={(e) => setLf({ ...lf, upazila: e.target.value })}><option value="">সব উপজেলা</option>{UPA.filter((x) => x[1] === dsf?.[0]).map((x) => <option key={x[0]} value={x[2]}>{x[2]}</option>)}</select>
               {lf.division && <button className="text-sm text-danger" onClick={() => setLf({})}>✖ ফিল্টার মুছুন</button>}
             </div>
-          </details><button className="w-full rounded-xl bg-accent-soft p-2.5 text-sm font-semibold text-accent" onClick={() => pos ? setPos(null) : navigator.geolocation.getCurrentPosition((g) => setPos({ lat: g.coords.latitude, lng: g.coords.longitude }), () => alert('লোকেশনের অনুমতি দিন ও GPS চালু করুন'), { enableHighAccuracy: true, timeout: 15000 })}>{pos ? '✖ কাছের দোকান বন্ধ করুন' : '📍 কাছের দোকান আগে দেখান'}</button><button className="w-full rounded-xl bg-accent-soft p-2.5 text-sm font-semibold text-accent" onClick={() => setView(view === 'map' ? 'list' : 'map')}>{view === 'map' ? '📋 তালিকায় দেখুন' : '🗺️ ম্যাপে দেখুন'}</button>{view === 'map' && <MapView shops={fs} open={(x) => open('shops', x)} pos={pos} />}{(view === 'list' ? fsn : []).map((s) => <Shop key={s.id} s={s} del={del} can={admin || s.created_by === user.id} edit={(r) => setModal({ k: 'shops', row: r })} open={(r) => open('shops', r)} />)}{!fs.length && <p className="p-6 text-center text-sub">কোনো দোকান পাওয়া যায়নি।</p>}</>)}
+          </details><button className="w-full rounded-xl bg-accent-soft p-2.5 text-sm font-semibold text-accent" onClick={() => pos ? setPos(null) : navigator.geolocation.getCurrentPosition((g) => setPos({ lat: g.coords.latitude, lng: g.coords.longitude }), () => alert('লোকেশনের অনুমতি দিন ও GPS চালু করুন'), { enableHighAccuracy: true, timeout: 15000 })}>{pos ? '✖ কাছের দোকান বন্ধ করুন' : '📍 কাছের দোকান আগে দেখান'}</button><button className="w-full rounded-xl bg-accent-soft p-2.5 text-sm font-semibold text-accent" onClick={() => setView(view === 'map' ? 'list' : 'map')}>{view === 'map' ? '📋 তালিকায় দেখুন' : '🗺️ ম্যাপে দেখুন'}</button>{view === 'map' && <MapView shops={fs} open={(x) => open('shops', x)} pos={pos} />}{(view === 'list' ? fsn : []).map((s) => <Shop key={s.id} s={s} del={del} can={admin || s.created_by === user.id} edit={(r) => setModal({ k: 'shops', row: r })} open={(r) => open('shops', r)} visit={(r) => setModal({ k: 'visits', row: { slat: r.lat, slng: r.lng, shop_id: r.id, visited_on: today } })} />)}{!fs.length && <p className="p-6 text-center text-sub">কোনো দোকান পাওয়া যায়নি।</p>}</>)}
         {tab === 'prods' && (
           <div className="grid gap-3 sm:grid-cols-2">
             {fp.map((p) => (
               <div key={p.id} onClick={() => open('products', p)} className="cursor-pointer rounded-2xl border-l-4 border-warn bg-surface p-4 shadow-sm">{p.image_url && <img src={p.image_url} alt="" className="mb-2 h-32 w-full rounded-xl object-cover" />}
                 <div className="flex justify-between"><b>{p.name}</b><span className="font-bold text-danger">{p.price != null ? `৳${p.price}` : ''}</span></div>
                 <p className="text-sm text-sub">{[p.brand, p.category, p.unit].filter(Boolean).join(', ')}</p>
+                {p.stock != null && <p className={`text-xs font-semibold ${p.stock <= 10 ? 'text-danger' : 'text-accent'}`}>স্টক: {p.stock}{p.stock <= 10 ? ' (কম)' : ''}</p>}
                 {p.note && <p className="mt-1 text-sm">{p.note}</p>}
                 
               </div>
@@ -239,27 +255,28 @@ function Main({ user }) {
           </button>
         ))}
       </nav>
-      {det && <Detail det={det} shops={shops} prods={prods} areas={areas} admin={admin} canShop={(x) => admin || x.created_by === user.id} back={() => history.back()} edit={(k, row) => setModal({ k, row })} del={del} open={open} visits={visits} orders={orders} pays={pays} users={users} me={user.id} addOrder={(r) => setModal({ k: 'order', row: { shop_id: r.id } })} addPay={(r) => setModal({ k: 'payments', row: { shop_id: r.id, paid_on: new Date().toLocaleDateString('en-CA') } })} addVisit={(r) => setModal({ k: 'visits', row: { slat: r.lat, slng: r.lng, shop_id: r.id, visited_on: new Date().toLocaleDateString('en-CA') } })} />}
+      {det && <Detail det={det} shops={shops} prods={prods} areas={areas} admin={admin} canShop={(x) => admin || x.created_by === user.id} back={() => history.back()} edit={(k, row) => setModal({ k, row })} del={del} open={open} visits={visits} orders={orders} pays={pays} comp={comp} addComp={(r) => setModal({ k: 'competitors', row: { shop_id: r.id, seen_on: today } })} users={users} me={user.id} addOrder={(r) => setModal({ k: 'order', row: { shop_id: r.id } })} addPay={(r) => setModal({ k: 'payments', row: { shop_id: r.id, paid_on: new Date().toLocaleDateString('en-CA') } })} addVisit={(r) => setModal({ k: 'visits', row: { slat: r.lat, slng: r.lng, shop_id: r.id, visited_on: new Date().toLocaleDateString('en-CA') } })} />}
       {modal?.k === 'dups' && <DupModal groups={dupG} areas={areas} visits={visits} orders={orders} onClose={() => setModal(null)} onDone={load} />}
+      {modal?.k === 'route' && <RouteModal shops={shops} due={due.filter((x) => x.d <= today && (admin || x.mine === user.id))} onClose={() => setModal(null)} onOpen={(sh) => { setModal(null); open('shops', sh); }} />}
       {modal?.k === 'import' && <ImportModal areas={areas} shops={shops} onClose={() => setModal(null)} onSaved={load} />}
       {modal?.k === 'order' && <OrderModal shop={modal.row.shop_id} prods={prods} onClose={() => setModal(null)} onSaved={load} onQueued={() => setPending(getQ().length)} />}
-      {modal && !['order', 'import', 'dups'].includes(modal.k) && <Modal cfg={F[modal.k]} init={modal.row} areas={areas} shops={shops} onClose={() => setModal(null)} onSaved={load} onQueued={() => setPending(getQ().length)} />}
+      {modal && !['order', 'import', 'dups', 'route'].includes(modal.k) && <Modal cfg={F[modal.k]} init={modal.row} areas={areas} shops={shops} onClose={() => setModal(null)} onSaved={load} onQueued={() => setPending(getQ().length)} />}
     </div>
   );
 }
 
-function Shop({ s, del, edit, open, can }) {
+function Shop({ s, del, edit, open, can, visit }) {
   return (
     <div className="rounded-2xl border border-line bg-surface p-4 shadow-sm">
       <div className="flex items-start justify-between">
         <div><b className="cursor-pointer" onClick={() => open(s)}>{s.name}</b><p className="text-sm text-sub">{s.owner}</p>{addr(s) && <p className="text-sm text-sub">📍 {addr(s)}</p>}</div>
-        {s.areas?.name && <span className="rounded-full bg-warn-soft px-3 py-1 text-xs font-semibold text-warn">{s.areas.name}</span>}
+        <span className="flex shrink-0 flex-col items-end gap-1">{s.areas?.name && <span className="rounded-full bg-warn-soft px-3 py-1 text-xs font-semibold text-warn">{s.areas.name}</span>}{s.grade && <span className="rounded-full bg-accent-soft px-3 py-1 text-xs font-semibold text-accent">গ্রেড {s.grade}</span>}</span>
       </div>
       {s.dist != null && <p className="mt-1 text-xs font-semibold text-accent">📍 {s.dist < 1 ? `${Math.round(s.dist * 1000)} মিটার` : `${s.dist.toFixed(1)} কিমি`} দূরে</p>}
       {s.visit_note && <p className="mt-2 text-sm">{s.visit_note}{s.last_visit ? ` (${s.last_visit})` : ''}</p>}
       <div className="mt-3 flex gap-2 text-sm">
         {s.phone && <a className="rounded-lg bg-accent-grad px-3 py-1.5 text-inverse" href={`tel:${s.phone}`}>📞 কল</a>}
-        <a className="rounded-lg bg-accent-soft px-3 py-1.5" target="_blank" rel="noreferrer" href={mapUrl(s)}>📍 ম্যাপ</a>
+        <button className="rounded-lg bg-accent-soft px-3 py-1.5 text-accent" onClick={() => visit(s)}>✅ ভিজিট</button><a className="rounded-lg bg-accent-soft px-3 py-1.5" target="_blank" rel="noreferrer" href={mapUrl(s)}>📍 ম্যাপ</a>
         {can && <span className="ml-auto flex gap-3"><button className="text-accent" onClick={() => edit(s)}>✏️ এডিট</button><button className="text-danger" onClick={() => del('shops', s.id)}>মুছুন</button></span>}
       </div>
     </div>
@@ -284,7 +301,9 @@ function Modal({ cfg, areas, init, shops, onClose, onSaved, onQueued }) {
     <div className="fixed inset-0 z-30 grid items-end bg-black/50 sm:place-items-center" onClick={onClose}>
       <form onClick={(e) => e.stopPropagation()} onSubmit={save} className="max-h-[90vh] w-full max-w-md space-y-3 overflow-auto rounded-t-3xl bg-surface p-5 sm:rounded-3xl">
         <h2 className="text-lg font-bold text-accent">{id ? 'এডিট' : 'নতুন'} {title}</h2>
-        {fields.map(([k, l, t, r]) => t === 'hid' ? null : t === 'bd' ? <AddrField key={k} v={v} setV={setV} shops={shops} /> : t === 'chk' ? (
+        {fields.map(([k, l, t, r]) => t === 'hid' ? null : t === 'gr' ? (
+          <select key={k} className={inp} value={v.grade || ''} onChange={(e) => setV({ ...v, grade: e.target.value })}><option value="">গ্রেড (ঐচ্ছিক)</option><option value="A">A — প্রতি ৭ দিনে ভিজিট</option><option value="B">B — প্রতি ১৫ দিনে ভিজিট</option><option value="C">C — প্রতি ৩০ দিনে ভিজিট</option></select>
+        ) : t === 'bd' ? <AddrField key={k} v={v} setV={setV} shops={shops} /> : t === 'chk' ? (
           <div key={k} className="space-y-1"><button type="button" className="rounded-xl bg-accent-soft px-3 py-2 text-sm font-semibold text-accent" onClick={() => navigator.geolocation.getCurrentPosition((g) => { const c = { lat: g.coords.latitude, lng: g.coords.longitude }, d = v.slat != null ? Math.round(km(c, { lat: v.slat, lng: v.slng }) * 1000) : null; setV({ ...v, ...c, dist_m: d, verified: d == null ? null : d <= 150 }); }, () => setErr('লোকেশন পাওয়া যায়নি। অনুমতি দিন ও GPS চালু করুন।'), { enableHighAccuracy: true, timeout: 15000 })}>📍 চেক-ইন করুন</button>
             <p className="text-xs">{v.lat == null ? 'চেক-ইন না করলে ভিজিট "যাচাই হয়নি" থাকবে।' : v.dist_m == null ? 'চেক-ইন হয়েছে, তবে দোকানের লোকেশন সেভ নেই, তাই দূরত্ব যাচাই হয়নি।' : v.verified ? `✅ দোকান থেকে ${v.dist_m} মিটারের মধ্যে, যাচাইকৃত` : `⚠️ দোকান থেকে ${v.dist_m} মিটার দূরে`}</p></div>
         ) : t === 'gps' ? (
@@ -321,14 +340,20 @@ function Bars({ title, data }) {
   );
 }
 
-function Report({ shops, prods, areas, users, admin, vlog, orders, pays, me }) {
+function Report({ shops, prods, areas, users, admin, vlog, orders, pays, comp, me }) {
   const nm = (id) => { const u = users.find((x) => x.id === id); return u ? (u.name || u.email) : 'অজানা'; };
+  const compCount = Object.entries(comp.reduce((m, c) => { const b = String(c.brand || '').trim(); if (b) m[b] = (m[b] || 0) + 1; return m; }, {})).sort((a, b) => b[1] - a[1]);
   const byDist = Object.entries(shops.reduce((m, x) => { if (x.district) m[x.district] = (m[x.district] || 0) + 1; return m; }, {})).sort((a, b) => b[1] - a[1]);
   const m = new Date().toLocaleDateString('en-CA').slice(0, 7);
   const dueOf = (id) => orders.filter((o) => o.shop_id === id).reduce((a, o) => a + Number(o.total) - Number(o.paid || 0), 0) - pays.filter((y) => y.shop_id === id).reduce((a, y) => a + Number(y.amount), 0);
   const monthSales = orders.filter((o) => o.ordered_on.startsWith(m)).reduce((a, o) => a + Number(o.total), 0);
   const dues = shops.map((x) => [x.name, dueOf(x.id)]).filter((x) => x[1] > 0).sort((a, b) => b[1] - a[1]);
   const totalDue = dues.reduce((a, x) => a + x[1], 0), topDue = dues.slice(0, 8);
+  const pdf = () => {
+    const tb = (t, rows) => `<h3>${t}</h3><table>${rows.length ? rows.map((r) => `<tr><td>${esc(r[0])}</td><td class="r">${r[1]}</td></tr>`).join('') : '<tr><td>তথ্য নেই</td></tr>'}</table>`;
+    const mv = vlog.filter((x) => x.visited_on.startsWith(m));
+    openPrint(`<h2>মাসিক রিপোর্ট — ${m}</h2><p>এই মাসের বিক্রি: <b>৳${monthSales}</b> · মোট বাকি: <b>৳${totalDue}</b><br>এই মাসের ভিজিট: <b>${mv.length}</b> (যাচাইকৃত ${mv.filter((x) => x.verified).length}) · মোট দোকান: ${shops.length}</p>` + tb('সবচেয়ে বেশি বাকি (৳)', topDue) + tb('এলাকা অনুযায়ী দোকান', byArea) + tb('জেলা অনুযায়ী দোকান', byDist) + tb('ভিজিট বকেয়া (গ্রেড অনুযায়ী)', stale.slice(0, 20).map((x) => [x.name, x.last_visit || '—'])));
+  };
   const cnt = (list, key = 'created_by') => { const m = {}; list.forEach((x) => { const n = nm(x[key]); m[n] = (m[n] || 0) + 1; }); return Object.entries(m).sort((a, b) => b[1] - a[1]); };
   const csvP = () => {
     const rows = [['পণ্য', 'ব্র্যান্ড', 'ক্যাটাগরি', 'দাম', 'একক', 'নোট', 'ছবির লিংক'], ...prods.map((x) => [x.name, x.brand, x.category, x.price, x.unit, x.note, x.image_url])];
@@ -340,7 +365,7 @@ function Report({ shops, prods, areas, users, admin, vlog, orders, pays, me }) {
   const days = [...Array(7)].map((_, i) => new Date(Date.now() - (6 - i) * 864e5).toLocaleDateString('en-CA'));
   const visits = days.map((d) => [d.slice(5), vlog.filter((x) => x.visited_on === d).length]);
   const lim = new Date(Date.now() - 30 * 864e5).toLocaleDateString('en-CA');
-  const stale = shops.filter((s) => !s.last_visit || s.last_visit < lim);
+  const stale = shops.filter(overdue);
   const csv = () => {
     const rows = [['দোকান', 'মালিক', 'ফোন', 'ঠিকানা', 'এলাকা', 'সর্বশেষ ভিজিট', 'নোট'], ...shops.map((s) => [s.name, s.owner, s.phone, addr(s), s.areas?.name, s.last_visit, s.visit_note])];
     const t = rows.map((r) => r.map((c) => `"${String(c ?? '').replace(/"/g, '""')}"`).join(',')).join('\n');
@@ -356,14 +381,17 @@ function Report({ shops, prods, areas, users, admin, vlog, orders, pays, me }) {
       <Bars title="সবচেয়ে বেশি বাকি (৳)" data={topDue} />
       <Bars title="এলাকা অনুযায়ী দোকান" data={byArea} />
       <Bars title="জেলা অনুযায়ী দোকান" data={byDist} />
+      <Bars title="প্রতিযোগী ব্র্যান্ড (কতবার দেখা গেছে)" data={compCount} />
       <Bars title="গত ৭ দিনের ভিজিট" data={visits} />
       {admin && <Bars title="স্টাফ অনুযায়ী যোগ করা দোকান" data={cnt(shops)} />}
       {admin && <Bars title="স্টাফ অনুযায়ী গত ৭ দিনের ভিজিট" data={cnt(vlog.filter((x) => x.visited_on >= days[0]), 'user_id')} />}
       <Bars title="ক্যাটাগরি অনুযায়ী পণ্য" data={Object.entries(cats).sort((a, b) => b[1] - a[1])} />
+      {prods.some((x) => x.stock != null && x.stock <= 10) && <div className="rounded-2xl border border-line bg-danger-soft p-4"><h3 className="font-bold text-danger">📦 স্টক কম ({prods.filter((x) => x.stock != null && x.stock <= 10).length}টি)</h3><ul className="mt-2 list-disc pl-5 text-sm">{prods.filter((x) => x.stock != null && x.stock <= 10).slice(0, 10).map((x) => <li key={x.id}>{x.name}: {x.stock}</li>)}</ul></div>}
       <div className="rounded-2xl border border-line bg-warn-soft p-4">
-        <h3 className="font-bold text-warn">৩০ দিনের বেশি ভিজিট হয়নি: {stale.length}টি</h3>
+        <h3 className="font-bold text-warn">ভিজিট বকেয়া (গ্রেড অনুযায়ী): {stale.length}টি</h3>
         <ul className="mt-2 list-disc pl-5 text-sm">{stale.slice(0, 8).map((x) => <li key={x.id}>{x.name}</li>)}</ul>
       </div>
+      <button className={btn + ' w-full'} onClick={pdf}>🖨️ মাসিক রিপোর্ট PDF</button>
       <button className={btn + ' w-full'} onClick={csv}>⬇️ দোকানের তালিকা CSV করুন</button>
       {admin && <button className={btn + ' w-full'} onClick={csvP}>⬇️ পণ্যের তালিকা (ছবির লিংক সহ) CSV</button>}
     </div>
@@ -380,15 +408,15 @@ async function up(file, bucket = 'product-images') {
   } catch { return null; }
 }
 
-function Detail({ det, shops, prods, areas, admin, canShop, back, edit, del, open, visits, orders, pays, users, me, addVisit, addOrder, addPay }) {
+function Detail({ det, shops, prods, areas, admin, canShop, back, edit, del, open, visits, orders, pays, comp, addComp, users, me, addVisit, addOrder, addPay }) {
   const { k } = det, row = ({ shops, products: prods, areas }[k]).find((x) => x.id === det.row.id) || det.row;
   const can = k === 'shops' ? canShop(row) : admin;
   const nm = (id) => { const u = users.find((x) => x.id === id); return u ? (u.name || u.email) : 'অজানা'; };
   const vs = visits.filter((x) => x.shop_id === row.id);
   const info = k === 'shops'
-    ? [['মালিক', row.owner], ['ফোন', row.phone], ['বিভাগ', row.division], ['জেলা', row.district], ['উপজেলা', row.upazila], ['গ্রাম/মহল্লা', row.village], ['বিস্তারিত ঠিকানা', row.address], ['এলাকা', row.areas?.name], ['লোকেশন', row.lat != null ? `${Number(row.lat).toFixed(5)}, ${Number(row.lng).toFixed(5)}` : ''], ['সর্বশেষ ভিজিট', row.last_visit], ['নোট', row.visit_note], ['পরবর্তী ভিজিট', vs[0]?.next_visit]]
+    ? [['মালিক', row.owner], ['ফোন', row.phone], ['বিভাগ', row.division], ['জেলা', row.district], ['উপজেলা', row.upazila], ['গ্রাম/মহল্লা', row.village], ['বিস্তারিত ঠিকানা', row.address], ['এলাকা', row.areas?.name], ['গ্রেড', row.grade ? `${row.grade} (প্রতি ${ivl(row.grade)} দিনে ভিজিট)` : ''], ['লোকেশন', row.lat != null ? `${Number(row.lat).toFixed(5)}, ${Number(row.lng).toFixed(5)}` : ''], ['সর্বশেষ ভিজিট', row.last_visit], ['নোট', row.visit_note], ['পরবর্তী ভিজিট', vs[0]?.next_visit]]
     : k === 'products'
-      ? [['ব্র্যান্ড', row.brand], ['ক্যাটাগরি', row.category], ['দাম', row.price != null ? `৳${row.price}` : ''], ['একক', row.unit], ['নোট', row.note]]
+      ? [['ব্র্যান্ড', row.brand], ['ক্যাটাগরি', row.category], ['দাম', row.price != null ? `৳${row.price}` : ''], ['একক', row.unit], ['স্টক', row.stock != null ? String(row.stock) : ''], ['নোট', row.note]]
       : [['দোকানের সংখ্যা', shops.filter((x) => x.area_id === row.id).length]];
   return (
     <div className="bg-page fixed inset-0 z-20 overflow-auto">
@@ -424,10 +452,12 @@ function Detail({ det, shops, prods, areas, admin, canShop, back, edit, del, ope
             <div className="space-y-2">
               <div className="flex items-center justify-between"><h2 className="font-bold text-accent">অর্ডার ও বাকি</h2><b className={due > 0 ? 'text-danger' : 'text-accent'}>বাকি ৳{due}</b></div>
               <div className="flex gap-2"><button className={btn + ' !py-1.5 text-sm'} onClick={() => addOrder(row)}>+ অর্ডার</button><button className="rounded-xl bg-accent-soft px-3 py-1.5 text-sm font-semibold text-accent" onClick={() => addPay(row)}>+ আদায়</button></div>
+              {row.phone && <div className="flex flex-wrap gap-2 text-xs"><a className="rounded-lg bg-accent-soft px-3 py-1.5 font-semibold text-accent" target="_blank" rel="noreferrer" href={waTo(row, catalogText(row, prods))}>📤 ক্যাটালগ পাঠান</a>{due > 0 && <a className="rounded-lg bg-danger-soft px-3 py-1.5 font-semibold text-danger" target="_blank" rel="noreferrer" href={waTo(row, dueText(row, due))}>💰 বাকির অনুরোধ</a>}</div>}
               {os.map((o) => (
                 <div key={o.id} className={card}>
                   <div className="flex justify-between"><b>{o.ordered_on} · ৳{o.total}</b><span className="text-sub">{nm(o.user_id)}</span></div>
                   <p className="text-xs text-sub">{(o.items || []).map((i) => `${i.name}×${i.qty}`).join(', ')}</p>
+                  {o.discount > 0 && <p className="text-xs">ছাড়: ৳{o.discount}</p>}
                   {o.paid > 0 && <p className="text-xs">নগদ/অগ্রিম: ৳{o.paid}</p>}
                   <div className="mt-1 flex gap-4 text-xs"><button className="font-semibold text-accent" onClick={() => printSlip(row, o, nm(o.user_id))}>📄 স্লিপ PDF</button><a className="font-semibold text-accent" target="_blank" rel="noreferrer" href={waUrl(row, o)}>💬 WhatsApp</a></div>
                   {(o.user_id === me || admin) && <button className="text-xs text-danger" onClick={() => del('orders', o.id)}>মুছুন</button>}
@@ -442,6 +472,18 @@ function Detail({ det, shops, prods, areas, admin, canShop, back, edit, del, ope
             </div>
           );
         })()}
+        {k === 'shops' && (
+          <div className="space-y-2">
+            <div className="flex items-center justify-between"><h2 className="font-bold text-accent">প্রতিযোগীর তথ্য</h2><button className="rounded-xl bg-accent-soft px-3 py-1.5 text-sm font-semibold text-accent" onClick={() => addComp(row)}>+ যোগ</button></div>
+            {comp.filter((c) => c.shop_id === row.id).map((c) => (
+              <div key={c.id} className="rounded-xl border border-line bg-surface p-3 text-sm">
+                <div className="flex justify-between"><b>{c.brand}{c.product ? ` · ${c.product}` : ''}</b><b>{c.price != null ? `৳${c.price}` : ''}</b></div>
+                <p className="text-xs text-sub">{c.seen_on} · {nm(c.user_id)}{c.note ? ` · ${c.note}` : ''}</p>
+                {(c.user_id === me || admin) && <button className="text-xs text-danger" onClick={() => del('competitors', c.id)}>মুছুন</button>}
+              </div>
+            ))}
+          </div>
+        )}
         {k === 'areas' && shops.filter((x) => x.area_id === row.id).map((x) => <button key={x.id} onClick={() => open('shops', x)} className="block w-full rounded-xl border border-line bg-surface p-3 text-left text-sm">{x.name} <span className="text-sub">{x.owner}</span></button>)}
         {can && <div className="flex gap-4 pt-2"><button className="font-semibold text-accent" onClick={() => edit(k, row)}>✏️ এডিট</button><button className="text-danger" onClick={async () => { if (await del(k, row.id)) back(); }}>মুছুন</button></div>}
       </div>
@@ -450,6 +492,12 @@ function Detail({ det, shops, prods, areas, admin, canShop, back, edit, del, ope
 }
 
 function Users({ users, me, reload, areas, sa }) {
+  const all = async (t) => { let r = [], i = 0; for (;;) { const { data } = await supabase.from(t).select('*').range(i, i + 999); r = r.concat(data || []); if ((data || []).length < 1000) break; i += 1000; } return r; };
+  const [act, setAct] = useState(false);
+  const backup = async () => {
+    const out = {}; for (const t of ['areas', 'products', 'shops', 'visits', 'orders', 'payments', 'targets']) out[t] = await all(t);
+    const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify(out, null, 1)], { type: 'application/json' })); a.download = `backup-${new Date().toLocaleDateString('en-CA')}.json`; a.click();
+  };
   const set = async (id, role) => { const { error } = await supabase.from('profiles').update({ role }).eq('id', id); if (error) alert(error.message); reload(); };
   const tog = async (uid, aid, on) => {
     const { error } = on ? await supabase.from('staff_areas').delete().eq('user_id', uid).eq('area_id', aid) : await supabase.from('staff_areas').insert({ user_id: uid, area_id: aid });
@@ -457,6 +505,9 @@ function Users({ users, me, reload, areas, sa }) {
   };
   return (
     <div className="space-y-2">
+      <button className={btn + ' w-full'} onClick={backup}>💾 সব ডেটার ব্যাকআপ নামান (JSON)</button>
+      <button className="w-full rounded-xl bg-accent-soft px-4 py-2.5 font-semibold text-accent" onClick={() => setAct(true)}>🕘 অ্যাক্টিভিটি লগ দেখুন</button>
+      {act && <ActivityModal users={users} onClose={() => setAct(false)} />}
       {users.map((u) => {
         const mine = sa.filter((x) => x.user_id === u.id).map((x) => x.area_id);
         return (
@@ -479,14 +530,14 @@ function Users({ users, me, reload, areas, sa }) {
 }
 
 function OrderModal({ shop, prods, onClose, onSaved, onQueued }) {
-  const [rows, setRows] = useState([{ pid: '', qty: 1 }]), [paid, setPaid] = useState(''), [note, setNote] = useState(''), [err, setErr] = useState('');
-  const items = rows.filter((r) => r.pid).map((r) => { const p = prods.find((x) => x.id === r.pid); return { name: p.name, qty: Number(r.qty) || 1, price: Number(p.price) || 0 }; });
-  const total = items.reduce((a, i) => a + i.qty * i.price, 0);
+  const [rows, setRows] = useState([{ pid: '', qty: 1 }]), [paid, setPaid] = useState(''), [note, setNote] = useState(''), [err, setErr] = useState(''), [disc, setDisc] = useState('');
+  const items = rows.filter((r) => r.pid).map((r) => { const p = prods.find((x) => x.id === r.pid); return { name: p.name, qty: Number(r.qty) || 1, price: Number(p.price) || 0, pid: p.id }; });
+  const sub = items.reduce((a, i) => a + i.qty * i.price, 0), total = Math.max(0, sub - (Number(disc) || 0));
   const up2 = (i, f, val) => setRows(rows.map((r, j) => (j === i ? { ...r, [f]: val } : r)));
   const save = async (e) => {
     e.preventDefault();
     if (!items.length) return setErr('অন্তত একটি পণ্য বাছুন');
-    const row = { shop_id: shop, items, total, paid: Number(paid) || 0, note: note || null };
+    const row = { shop_id: shop, items, total, discount: Number(disc) || 0, paid: Number(paid) || 0, note: note || null };
     const { error } = await supabase.from('orders').insert(row);
     if (!error) { onSaved(); onClose(); return; }
     if (!navigator.onLine || NET.test(error.message)) { putQ([...getQ(), { t: 'orders', r: row }]); onQueued(); onClose(); } else setErr(error.message);
@@ -502,7 +553,9 @@ function OrderModal({ shop, prods, onClose, onSaved, onQueued }) {
           </div>
         ))}
         <button type="button" className="text-sm font-semibold text-accent" onClick={() => setRows([...rows, { pid: '', qty: 1 }])}>+ আরেকটি পণ্য</button>
-        <p className="text-right text-lg font-bold text-accent">মোট ৳{total}</p>
+        {rows.filter((r) => r.pid).map((r, i) => { const pr = prods.find((x) => x.id === r.pid); return pr && pr.stock != null && Number(r.qty) > pr.stock ? <p key={i} className="text-xs text-danger">⚠️ {pr.name}: মজুদে মাত্র {pr.stock}টি আছে</p> : null; })}
+        <input className={inp} type="number" placeholder="ছাড়/ডিসকাউন্ট (৳)" value={disc} onChange={(e) => setDisc(e.target.value)} />
+        <p className="text-right text-lg font-bold text-accent">{Number(disc) > 0 ? `ছাড় ৳${disc} · ` : ''}মোট ৳{total}</p>
         <input className={inp} type="number" placeholder="নগদ/অগ্রিম পেয়েছেন (৳)" value={paid} onChange={(e) => setPaid(e.target.value)} />
         <input className={inp} placeholder="নোট" value={note} onChange={(e) => setNote(e.target.value)} />
         {err && <p className="text-sm text-danger">{err}</p>}
@@ -559,7 +612,7 @@ function MapView({ shops, open, pos }) {
       map = L.map(ref.current).setView(pos ? [pos.lat, pos.lng] : pts[0] ? [pts[0].lat, pts[0].lng] : [23.8103, 90.4125], 13);
       L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '© OpenStreetMap' }).addTo(map);
       pts.forEach((x) => {
-        const old = !x.last_visit || x.last_visit < lim;
+        const old = overdue(x);
         L.circleMarker([x.lat, x.lng], { radius: 10, color: '#fff', weight: 2, fillColor: old ? '#C2453F' : '#2F7A66', fillOpacity: 0.95 }).addTo(map).bindTooltip(x.name).on('click', () => open(x));
         b.push([x.lat, x.lng]);
       });
@@ -571,13 +624,13 @@ function MapView({ shops, open, pos }) {
   return (
     <div className="space-y-1">
       <div ref={ref} className="relative z-0 h-[65vh] w-full overflow-hidden rounded-2xl border border-line" />
-      <p className="text-xs text-sub">🟢 সাম্প্রতিক ভিজিট · 🔴 ৩০ দিনের বেশি/ভিজিট নেই · 🔵 আপনি{shops.length > pts.length ? ` · ${shops.length - pts.length}টি দোকানের লোকেশন সেভ নেই` : ''}</p>
+      <p className="text-xs text-sub">🟢 সাম্প্রতিক ভিজিট · 🔴 ভিজিট বকেয়া · 🔵 আপনি{shops.length > pts.length ? ` · ${shops.length - pts.length}টি দোকানের লোকেশন সেভ নেই` : ''}</p>
     </div>
   );
 }
 
 const ALIAS = {
-  shops: { name: ['দোকান', 'name', 'shop'], owner: ['মালিক', 'owner'], phone: ['ফোন', 'মোবাইল', 'phone', 'mobile'], address: ['ঠিকানা', 'address'], division: ['বিভাগ', 'division'], district: ['জেলা', 'district'], upazila: ['উপজেলা', 'upazila'], village: ['গ্রাম', 'village'], area: ['এলাকা', 'area'], last_visit: ['সর্বশেষ ভিজিট', 'last_visit'], visit_note: ['নোট', 'note'] },
+  shops: { name: ['দোকান', 'name', 'shop'], owner: ['মালিক', 'owner'], phone: ['ফোন', 'মোবাইল', 'phone', 'mobile'], address: ['ঠিকানা', 'address'], grade: ['গ্রেড', 'grade'], division: ['বিভাগ', 'division'], district: ['জেলা', 'district'], upazila: ['উপজেলা', 'upazila'], village: ['গ্রাম', 'village'], area: ['এলাকা', 'area'], last_visit: ['সর্বশেষ ভিজিট', 'last_visit'], visit_note: ['নোট', 'note'] },
   products: { name: ['পণ্য', 'name', 'product'], brand: ['ব্র্যান্ড', 'brand'], category: ['ক্যাটাগরি', 'category'], price: ['দাম', 'price'], unit: ['একক', 'unit'], note: ['নোট', 'note'] },
 };
 function parseCsv(t) {
@@ -628,7 +681,7 @@ function ImportModal({ areas, shops, onClose, onSaved }) {
     }
     const out = list.map((o) => {
       const r = { ...o };
-      if (kind === 'shops') { const a = ar.find((x) => x.name === o.area); delete r.area; if (a) r.area_id = a.id; if (!/^\d{4}-\d{2}-\d{2}$/.test(r.last_visit || '')) delete r.last_visit; }
+      if (kind === 'shops') { const a = ar.find((x) => x.name === o.area); delete r.area; if (a) r.area_id = a.id; if (!/^\d{4}-\d{2}-\d{2}$/.test(r.last_visit || '')) delete r.last_visit; r.grade = String(r.grade || '').trim().toUpperCase(); if (!/^[ABC]$/.test(r.grade)) delete r.grade; }
       if (kind === 'products' && r.price) r.price = Number(String(r.price).replace(/[^\d.]/g, '')) || null;
       Object.keys(r).forEach((k) => r[k] === '' && delete r[k]);
       return r;
@@ -764,7 +817,7 @@ function MapPicker({ q0, init, onPick, onClose }) {
     } catch { setMsg('সার্চ করা যায়নি। ইন্টারনেট দেখুন, অথবা ম্যাপে চাপ দিয়ে বসান।'); }
   };
   return (
-    <div className="bg-page fixed inset-0 z-40 flex flex-col">
+    <div className="bg-page fixed inset-0 z-40 flex flex-col" onClick={(e) => e.stopPropagation()}>
       <form onSubmit={search} className="space-y-2 border-b border-line bg-header p-3">
         <div className="flex gap-2"><input className={inp} placeholder="জায়গা, বাজার বা দোকানের নাম লিখে খুঁজুন" value={q} onChange={(e) => setQ(e.target.value)} /><button className={btn + ' shrink-0'}>খুঁজুন</button></div>
         {msg && <p className="text-xs">{msg}</p>}
@@ -776,6 +829,59 @@ function MapPicker({ q0, init, onPick, onClose }) {
         <span className="flex-1 text-xs text-sub">{pt ? `${pt.lat.toFixed(5)}, ${pt.lng.toFixed(5)} (পিন টেনে সরানো যায়)` : 'ম্যাপে চাপ দিয়ে পিন বসান'}</span>
         <button type="button" className="rounded-xl bg-alt px-3 py-2" onClick={onClose}>বাতিল</button>
         <button type="button" className={btn + ' !py-2'} disabled={!pt} onClick={() => onPick(pt.lat, pt.lng)}>✔ এই লোকেশন নিন</button>
+      </div>
+    </div>
+  );
+}
+
+function RouteModal({ shops, due, onClose, onOpen }) {
+  const [pos, setPos] = useState(null);
+  const lim = new Date(Date.now() - 30 * 864e5).toLocaleDateString('en-CA'), ids = new Set(due.map((x) => x.s.id));
+  const cand = [...due.map((x) => x.s), ...shops.filter((x) => !ids.has(x.id) && overdue(x))];
+  const geo = cand.filter((x) => x.lat != null && x.lng != null), nog = cand.filter((x) => x.lat == null || x.lng == null);
+  const route = order(geo, pos);
+  const go = () => {
+    const p = route.slice(0, 9).map((x) => `${x.lat},${x.lng}`);
+    window.open(`https://www.google.com/maps/dir/?api=1${pos ? `&origin=${pos.lat},${pos.lng}` : ''}&destination=${p[p.length - 1]}${p.length > 1 ? `&waypoints=${p.slice(0, -1).join('|')}` : ''}&travelmode=driving`, '_blank');
+  };
+  return (
+    <div className="fixed inset-0 z-30 grid items-end bg-black/50 sm:place-items-center" onClick={onClose}>
+      <div onClick={(e) => e.stopPropagation()} className="max-h-[90vh] w-full max-w-md space-y-3 overflow-auto rounded-t-3xl bg-surface p-5 sm:rounded-3xl">
+        <div className="flex items-center justify-between"><h2 className="text-lg font-bold text-accent">🧭 আজকের রুট</h2><button className="text-sm" onClick={onClose}>বন্ধ</button></div>
+        <p className="text-xs text-sub">বকেয়া/আজকের ভিজিট ও গ্রেড অনুযায়ী ভিজিটের সময় পেরোনো দোকান, কাছেরটি আগে সাজানো।</p>
+        <button className="rounded-xl bg-accent-soft px-3 py-2 text-sm font-semibold text-accent" onClick={() => navigator.geolocation.getCurrentPosition((g) => setPos({ lat: g.coords.latitude, lng: g.coords.longitude }), () => alert('লোকেশনের অনুমতি দিন ও GPS চালু করুন'), { enableHighAccuracy: true, timeout: 15000 })}>{pos ? '✅ আপনার অবস্থান নেওয়া হয়েছে' : '📍 আমার অবস্থান থেকে সাজান'}</button>
+        {route.map((x, i) => (
+          <button key={x.id} onClick={() => onOpen(x)} className="flex w-full items-center gap-3 rounded-xl border border-line bg-alt p-3 text-left text-sm">
+            <b className="grid h-7 w-7 shrink-0 place-items-center rounded-full bg-accent-grad text-inverse">{i + 1}</b>
+            <span className="min-w-0 flex-1"><b className="block truncate">{x.name}</b><span className="block truncate text-xs text-sub">{addr(x) || x.phone || ''}</span></span>
+            {pos && <span className="shrink-0 text-xs text-accent">{km(pos, x).toFixed(1)} কিমি</span>}
+          </button>
+        ))}
+        {!route.length && <p className="p-3 text-center text-sm text-sub">আজ কোনো বকেয়া বা দীর্ঘদিন ভিজিট না হওয়া দোকান (লোকেশন সহ) নেই। 🎉</p>}
+        {nog.length > 0 && <p className="text-xs text-sub">লোকেশন সেভ নেই বলে রুটে নেই: {nog.slice(0, 6).map((x) => x.name).join(', ')}{nog.length > 6 ? '…' : ''}</p>}
+        {route.length > 0 && <button className={btn + ' w-full'} onClick={go}>🧭 Google Maps-এ রুট খুলুন{route.length > 9 ? ' (প্রথম ৯টি)' : ''}</button>}
+      </div>
+    </div>
+  );
+}
+
+function ActivityModal({ users, onClose }) {
+  const [rows, setRows] = useState(null);
+  useEffect(() => { supabase.from('activity_log').select('*').order('created_at', { ascending: false }).limit(150).then((r) => setRows(r.data || [])); }, []);
+  const nm = (id) => { const u = users.find((x) => x.id === id); return u ? (u.name || u.email) : 'সিস্টেম'; };
+  const E = { shops: 'দোকান', products: 'পণ্য', areas: 'এলাকা', orders: 'অর্ডার', payments: 'আদায়', visits: 'ভিজিট', competitors: 'প্রতিযোগীর তথ্য' }, A = { INSERT: 'যোগ করেছে', UPDATE: 'এডিট করেছে', DELETE: 'মুছেছে' };
+  return (
+    <div className="fixed inset-0 z-30 grid items-end bg-black/50 sm:place-items-center" onClick={onClose}>
+      <div onClick={(e) => e.stopPropagation()} className="max-h-[90vh] w-full max-w-md space-y-2 overflow-auto rounded-t-3xl bg-surface p-5 sm:rounded-3xl">
+        <div className="flex items-center justify-between"><h2 className="text-lg font-bold text-accent">🕘 অ্যাক্টিভিটি লগ</h2><button className="text-sm" onClick={onClose}>বন্ধ</button></div>
+        {rows === null && <p className="text-sm text-sub">লোড হচ্ছে…</p>}
+        {rows?.map((x) => (
+          <div key={x.id} className="rounded-xl border border-line bg-alt p-3 text-sm">
+            <p><b>{nm(x.user_id)}</b> {E[x.entity] || x.entity} <b className={x.action === 'DELETE' ? 'text-danger' : 'text-accent'}>{A[x.action]}</b>{x.label ? `: ${x.label}` : ''}</p>
+            <p className="text-xs text-sub">{new Date(x.created_at).toLocaleString('bn-BD')}</p>
+          </div>
+        ))}
+        {rows && !rows.length && <p className="text-sm text-sub">এখনো কোনো লগ নেই। (update-v10.sql চালানো হয়েছে তো?)</p>}
       </div>
     </div>
   );
