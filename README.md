@@ -55,3 +55,6 @@ Supabase SQL Editor-এ `supabase/update-v9.sql` চালান। থিম �
 
 ## গ্রেড, স্টক, প্রতিযোগী, লগ
 Supabase SQL Editor-এ `supabase/update-v10.sql` চালান।
+
+## স্বাধীন অ্যাকাউন্ট
+Supabase SQL Editor-এ `supabase/update-v11.sql` চালান (আগে ব্যাকআপ নিন)।
