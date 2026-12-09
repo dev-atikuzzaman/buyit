@@ -327,11 +327,11 @@ function Main({ user }) {
               ))}
             </div>
             <div className="flex flex-wrap gap-2">
-              {Object.keys(F).filter((k) => !['visits', 'payments', 'competitors', 'promises'].includes(k) && (admin || k === 'shops')).map((k) => <button key={k} className={btn} onClick={() => setModal({ k })}>+ নতুন {F[k][0]}</button>)}
               <button className="rounded-xl bg-accent-soft px-4 py-2.5 font-semibold text-accent" onClick={() => setModal({ k: 'route' })}>🧭 আজকের রুট</button>
-              {admin && <button className="rounded-xl bg-accent-soft px-4 py-2.5 font-semibold text-accent" onClick={() => setModal({ k: 'import' })}>⬆️ Excel/CSV ইম্পোর্ট</button>}
               <button className="rounded-xl bg-accent-soft px-4 py-2.5 font-semibold text-accent" onClick={() => setModal({ k: 'calendar' })}>📅 ক্যালেন্ডার</button>
+              {admin && <button className="rounded-xl bg-accent-soft px-4 py-2.5 font-semibold text-accent" onClick={() => setModal({ k: 'import' })}>⬆️ Excel/CSV ইম্পোর্ট</button>}
             </div>
+            {/* নতুন দোকান/পণ্য যোগ করার বাটন এখন দোকান ও পণ্য ট্যাবের ভাসমান + বাটনে আছে, এখানে আলাদা করে রাখা হয়নি (একই কাজের ডুপ্লিকেট এড়াতে) */}
             {admin && dupG.length > 0 && <button className="w-full rounded-xl border border-line bg-danger-soft p-3 text-sm font-semibold text-danger" onClick={() => setModal({ k: 'dups' })}>⚠️ {dupG.length}টি সম্ভাব্য ডুপ্লিকেট দোকান, দেখুন ও এক করুন</button>}
             {perm === 'default' && <button className="w-full rounded-xl bg-warn-soft p-3 text-sm text-warn" onClick={async () => setPerm(await Notification.requestPermission())}>🔔 রিমাইন্ডার চালু করুন (ভিজিট ও বাকি আদায়)</button>}
             {dueL.length > 0 && (
@@ -359,11 +359,19 @@ function Main({ user }) {
                 ))}
               </div>
             )}
-            {areas.length > 0 && <div className="flex flex-wrap gap-2">{areas.map((a) => <button key={a.id} className="rounded-full bg-accent-soft px-3 py-1 text-sm text-accent" onClick={() => open('areas', a)}>{a.name}</button>)}</div>}
+            <div className="flex flex-wrap items-center gap-2">
+              {areas.map((a) => <button key={a.id} className="rounded-full bg-accent-soft px-3 py-1 text-sm text-accent" onClick={() => open('areas', a)}>{a.name}</button>)}
+              <button className="rounded-full border border-dashed border-line px-3 py-1 text-sm text-sub" onClick={() => setModal({ k: 'areas' })}>+ এলাকা</button>
+            </div>
             <h2 className="font-bold text-accent">সাম্প্রতিক দোকান</h2>
-            {shops.slice(0, 5).map((s) => <Shop key={s.id} s={s} del={del} can={admin || s.created_by === user.id} edit={(r) => setModal({ k: 'shops', row: r })} open={(r) => open('shops', r)} visit={(r) => setModal({ k: 'visits', row: { slat: r.lat, slng: r.lng, shop_id: r.id, visited_on: today } })} />)}
-            {!shops.length && <p className="text-sm text-sub">এখনো কোনো দোকান নেই। আগে একটি এলাকা, তারপর দোকান যোগ করুন।</p>}
-            <p className="pt-4 text-center text-xs text-sub">ভার্সন ১৫ · লেজার PDF, আদায়ের তারিখ, বিকাশ/নগদ, লাভ-ক্ষতি</p>
+            {[...shops].sort((a, b) => (b.last_visit || '').localeCompare(a.last_visit || '')).slice(0, 5).map((s) => <Shop key={s.id} s={s} del={del} can={admin || s.created_by === user.id} edit={(r) => setModal({ k: 'shops', row: r })} open={(r) => open('shops', r)} visit={(r) => setModal({ k: 'visits', row: { slat: r.lat, slng: r.lng, shop_id: r.id, visited_on: today } })} />)}
+            {!shops.length && (
+              <div className="space-y-2 rounded-2xl border border-dashed border-line p-4 text-center">
+                <p className="text-sm text-sub">এখনো কোনো দোকান নেই।</p>
+                <button className={btn} onClick={() => setModal({ k: 'shops' })}>+ প্রথম দোকান যোগ করুন</button>
+              </div>
+            )}
+            <p className="pt-4 text-center text-xs text-sub">ভার্সন ১৬ · সহজ হোম স্ক্রিন, দোকানের পাতায় ট্যাব</p>
           </>
         )}
         {tab === 'rep' && <Report shops={shops} prods={prods} areas={areas} users={users} admin={admin} vlog={visits} orders={orders} pays={pays} comp={comp} me={user.id} />}
@@ -407,7 +415,7 @@ function Main({ user }) {
       {modal?.k === 'import' && <ImportModal areas={areas} shops={shops} onClose={() => setModal(null)} onSaved={load} />}
       {modal?.k === 'calendar' && <CalendarModal visits={visits} pays={pays} proms={proms} shops={shops} onOpen={(id) => { setModal(null); const sh = shops.find((x) => x.id === id); if (sh) open('shops', sh); }} onClose={() => setModal(null)} />}
       {modal?.k === 'order' && <OrderModal shop={modal.row.shop_id} prods={prods} orders={orders} prefill={modal.row.prefill} onClose={() => setModal(null)} onSaved={load} onQueued={() => setPending(getQ().length)} />}
-      {modal && !['order', 'import', 'dups', 'route'].includes(modal.k) && <Modal cfg={F[modal.k]} init={modal.row} areas={areas} shops={shops} onClose={() => setModal(null)} onSaved={load} onQueued={() => setPending(getQ().length)} />}
+      {modal && !['order', 'import', 'dups', 'route', 'calendar'].includes(modal.k) && <Modal cfg={F[modal.k]} init={modal.row} areas={areas} shops={shops} onClose={() => setModal(null)} onSaved={load} onQueued={() => setPending(getQ().length)} />}
     </div>
   );
 }
@@ -552,23 +560,27 @@ function Report({ shops, prods, areas, users, admin, vlog, orders, pays, comp, m
   };
   return (
     <div className="space-y-3">
+      <h2 className="font-bold text-accent">এই মাসের সারাংশ</h2>
       <MyTarget vlog={vlog} orders={orders} me={me} />
       <div className="grid grid-cols-2 gap-3 text-center">
         <div className="rounded-2xl border border-line bg-accent-soft p-3"><p className="text-xl font-bold text-accent">৳{monthSales}</p><p className="text-xs">এই মাসের বিক্রি</p></div>
         <div className="rounded-2xl border border-line bg-danger-soft p-3"><p className="text-xl font-bold text-danger">৳{totalDue}</p><p className="text-xs">মোট বাকি</p></div>
       </div>
       <ProfitCard orders={orders} prods={prods} shops={shops} />
+      <h2 className="pt-2 font-bold text-accent">বিশ্লেষণ</h2>
       <Bars title="সবচেয়ে বেশি বাকি (৳)" data={topDue} />
       <Bars title="এলাকা অনুযায়ী দোকান" data={byArea} />
       <Bars title="জেলা অনুযায়ী দোকান" data={byDist} />
       <Bars title="প্রতিযোগী ব্র্যান্ড (কতবার দেখা গেছে)" data={compCount} />
       <Bars title="গত ৭ দিনের ভিজিট" data={visits} />
       <Bars title="ক্যাটাগরি অনুযায়ী পণ্য" data={Object.entries(cats).sort((a, b) => b[1] - a[1])} />
+      {(prods.some((x) => x.stock != null && x.stock <= 10) || stale.length > 0) && <h2 className="pt-2 font-bold text-accent">সতর্কতা</h2>}
       {prods.some((x) => x.stock != null && x.stock <= 10) && <div className="rounded-2xl border border-line bg-danger-soft p-4"><h3 className="font-bold text-danger">📦 স্টক কম ({prods.filter((x) => x.stock != null && x.stock <= 10).length}টি)</h3><ul className="mt-2 list-disc pl-5 text-sm">{prods.filter((x) => x.stock != null && x.stock <= 10).slice(0, 10).map((x) => <li key={x.id}>{x.name}: {x.stock}</li>)}</ul></div>}
       <div className="rounded-2xl border border-line bg-warn-soft p-4">
         <h3 className="font-bold text-warn">ভিজিট বকেয়া (গ্রেড অনুযায়ী): {stale.length}টি</h3>
         <ul className="mt-2 list-disc pl-5 text-sm">{stale.slice(0, 8).map((x) => <li key={x.id}>{x.name}</li>)}</ul>
       </div>
+      <h2 className="pt-2 font-bold text-accent">রিপোর্ট ডাউনলোড</h2>
       <button className={btn + ' w-full'} onClick={pdf}>🖨️ মাসিক রিপোর্ট PDF</button>
       <button className={btn + ' w-full'} onClick={xlsxReport}>⬇️ মাসিক রিপোর্ট Excel (.xlsx)</button>
       {admin && <button className={btn + ' w-full'} onClick={xlsxProducts}>⬇️ পণ্যের তালিকা Excel (.xlsx)</button>}
@@ -643,6 +655,13 @@ function Detail({ det, shops, prods, areas, admin, canShop, back, edit, del, ope
   const can = k === 'shops' ? canShop(row) : admin;
   const nm = (id) => { const u = users.find((x) => x.id === id); return u ? (u.name || u.email) : 'অজানা'; };
   const vs = visits.filter((x) => x.shop_id === row.id);
+  const [dTab, setDTab] = useState('visits');
+  useEffect(() => setDTab('visits'), [row.id]);
+  const os = orders.filter((o) => o.shop_id === row.id), ps = pays.filter((y) => y.shop_id === row.id);
+  const due = os.reduce((a, o) => a + Number(o.total) - Number(o.paid || 0), 0) - ps.reduce((a, y) => a + Number(y.amount), 0);
+  const mp = proms.filter((p) => p.shop_id === row.id).sort((a, b) => Number(a.done) - Number(b.done) || a.promise_on.localeCompare(b.promise_on)), nextP = mp.find((p) => !p.done);
+  const pf = os.reduce((a, o) => a + orderProfit(o, prods).profit, 0), sold = os.reduce((a, o) => a + Number(o.total), 0), anyCost = os.some((o) => orderProfit(o, prods).rev > 0);
+  const cs = comp.filter((c) => c.shop_id === row.id);
   const info = k === 'shops'
     ? [['মালিক', row.owner], ['ফোন', row.phone], ['বিভাগ', row.division], ['জেলা', row.district], ['উপজেলা', row.upazila], ['গ্রাম/মহল্লা', row.village], ['বিস্তারিত ঠিকানা', row.address], ['এলাকা', row.areas?.name], ['গ্রেড', row.grade ? `${row.grade} (প্রতি ${ivl(row.grade)} দিনে ভিজিট)` : ''], ['লোকেশন', row.lat != null ? `${Number(row.lat).toFixed(5)}, ${Number(row.lng).toFixed(5)}` : ''], ['সর্বশেষ ভিজিট', row.last_visit], ['নোট', row.visit_note], ['পরবর্তী ভিজিট', vs[0]?.next_visit]]
     : k === 'products'
@@ -660,6 +679,15 @@ function Detail({ det, shops, prods, areas, admin, canShop, back, edit, del, ope
         </dl>
         {k === 'shops' && <div className="flex gap-2">{row.phone && <a className={btn} href={`tel:${row.phone}`}>📞 কল</a>}<a className="rounded-xl bg-accent-soft px-4 py-2.5" target="_blank" rel="noreferrer" href={mapUrl(row)}>📍 ম্যাপ</a></div>}
         {k === 'shops' && (
+          <div className="flex gap-1 overflow-x-auto rounded-2xl bg-alt p-1 text-sm">
+            {[['visits', `🧭 ভিজিট (${vs.length})`], ['money', '💰 অর্ডার ও বাকি'], ['comp', `🔍 প্রতিযোগী (${cs.length})`]].map(([key, label]) => (
+              <button key={key} type="button" onClick={() => setDTab(key)} className={`relative flex-1 whitespace-nowrap rounded-xl px-3 py-2 font-semibold transition ${dTab === key ? 'bg-surface text-accent shadow-sm' : 'text-sub'}`}>
+                {label}{key === 'money' && due > 0 && <span className="absolute right-2 top-1.5 h-2 w-2 rounded-full bg-danger" />}
+              </button>
+            ))}
+          </div>
+        )}
+        {k === 'shops' && dTab === 'visits' && (
           <div className="space-y-2">
             <div className="flex items-center justify-between"><h2 className="font-bold text-accent">ভিজিট লগ ({vs.length})</h2><button className={btn + ' !py-1.5 text-sm'} onClick={() => addVisit(row)}>+ ভিজিট যোগ</button></div>
             {vs.map((x) => (
@@ -675,12 +703,9 @@ function Detail({ det, shops, prods, areas, admin, canShop, back, edit, del, ope
             {!vs.length && <p className="text-sm text-sub">এখনো কোনো ভিজিট লগ নেই।</p>}
           </div>
         )}
-        {k === 'shops' && (() => {
-          const os = orders.filter((o) => o.shop_id === row.id), ps = pays.filter((y) => y.shop_id === row.id);
-          const due = os.reduce((a, o) => a + Number(o.total) - Number(o.paid || 0), 0) - ps.reduce((a, y) => a + Number(y.amount), 0);
+        {k === 'shops' && dTab === 'money' && (() => {
           const card = 'rounded-xl border border-line bg-surface p-3 text-sm';
-          const td = new Date().toLocaleDateString('en-CA'), mp = proms.filter((p) => p.shop_id === row.id).sort((a, b) => Number(a.done) - Number(b.done) || a.promise_on.localeCompare(b.promise_on)), nextP = mp.find((p) => !p.done);
-          const pf = os.reduce((a, o) => a + orderProfit(o, prods).profit, 0), sold = os.reduce((a, o) => a + Number(o.total), 0), anyCost = os.some((o) => orderProfit(o, prods).rev > 0);
+          const td = new Date().toLocaleDateString('en-CA');
           return (
             <div className="space-y-2">
               <div className="flex items-center justify-between"><h2 className="font-bold text-accent">অর্ডার ও বাকি</h2><b className={due > 0 ? 'text-danger' : 'text-accent'}>বাকি ৳{r2(due)}</b></div>
@@ -706,7 +731,7 @@ function Detail({ det, shops, prods, areas, admin, canShop, back, edit, del, ope
                   {o.discount > 0 && <p className="text-xs">ছাড়: ৳{o.discount}</p>}
                   {(() => { const g = orderProfit(o, prods); return g.rev > 0 ? <p className={`text-xs font-semibold ${g.profit < 0 ? 'text-danger' : 'text-accent'}`}>{g.profit < 0 ? 'ক্ষতি' : 'লাভ'} ৳{Math.abs(r2(g.profit))}{g.miss ? ' (আংশিক)' : ''}</p> : null; })()}
                   {o.paid > 0 && <p className="text-xs">নগদ/অগ্রিম: ৳{o.paid}</p>}
-                  <div className="mt-1 flex gap-4 text-xs"><button className="font-semibold text-accent" onClick={() => addOrder(row, o.items)}>🔁 আবার অর্ডার</button><button className="font-semibold text-accent" onClick={() => printSlip(row, o, nm(o.user_id))}>📄 স্লিপ PDF</button><a className="font-semibold text-accent" target="_blank" rel="noreferrer" href={waUrl(row, o)}>💬 WhatsApp</a></div>
+                  <div className="mt-1 flex gap-4 text-xs"><button className="font-semibold text-accent" onClick={() => addOrder(row, o.items)}>🔁 আবার অর্ডার</button><button className="font-semibold text-accent" onClick={() => printSlip(row, o, nm(o.user_id))}>🧾 স্লিপ PDF</button><a className="font-semibold text-accent" target="_blank" rel="noreferrer" href={waUrl(row, o)}>💬 WhatsApp</a></div>
                   {(o.user_id === me || admin) && <button className="text-xs text-danger" onClick={() => del('orders', o.id)}>মুছুন</button>}
                 </div>
               ))}
@@ -716,19 +741,21 @@ function Detail({ det, shops, prods, areas, admin, canShop, back, edit, del, ope
                   {(y.user_id === me || admin) && <button className="text-xs text-danger" onClick={() => del('payments', y.id)}>মুছুন</button>}
                 </div>
               ))}
+              {!os.length && !ps.length && <p className="text-sm text-sub">এখনো কোনো অর্ডার বা আদায় নেই।</p>}
             </div>
           );
         })()}
-        {k === 'shops' && (
+        {k === 'shops' && dTab === 'comp' && (
           <div className="space-y-2">
             <div className="flex items-center justify-between"><h2 className="font-bold text-accent">প্রতিযোগীর তথ্য</h2><button className="rounded-xl bg-accent-soft px-3 py-1.5 text-sm font-semibold text-accent" onClick={() => addComp(row)}>+ যোগ</button></div>
-            {comp.filter((c) => c.shop_id === row.id).map((c) => (
+            {cs.map((c) => (
               <div key={c.id} className="rounded-xl border border-line bg-surface p-3 text-sm">
                 <div className="flex justify-between"><b>{c.brand}{c.product ? ` · ${c.product}` : ''}</b><b>{c.price != null ? `৳${c.price}` : ''}</b></div>
                 <p className="text-xs text-sub">{c.seen_on} · {nm(c.user_id)}{c.note ? ` · ${c.note}` : ''}</p>
                 {(c.user_id === me || admin) && <button className="text-xs text-danger" onClick={() => del('competitors', c.id)}>মুছুন</button>}
               </div>
             ))}
+            {!cs.length && <p className="text-sm text-sub">এখনো কোনো প্রতিযোগীর তথ্য নেই।</p>}
           </div>
         )}
         {k === 'areas' && shops.filter((x) => x.area_id === row.id).map((x) => <button key={x.id} onClick={() => open('shops', x)} className="block w-full rounded-xl border border-line bg-surface p-3 text-left text-sm">{x.name} <span className="text-sub">{x.owner}</span></button>)}
@@ -875,9 +902,12 @@ function Users({ users, me, pay, onPay, onRestored }) {
       </div>
       <AppLockSettings uid={me} email={mine.email} />
       <PayInfo me={me} pay={pay} onSaved={onPay} />
-      <button className={btn + ' w-full'} onClick={backup}>💾 আমার সব ডেটার ব্যাকআপ নামান (JSON)</button>
-      <button className="w-full rounded-xl bg-accent-soft px-4 py-2.5 font-semibold text-accent" onClick={() => setRest(true)}>📤 ব্যাকআপ থেকে ফেরত আনুন</button>
-      <button className="w-full rounded-xl bg-accent-soft px-4 py-2.5 font-semibold text-accent" onClick={() => setAct(true)}>🕘 আমার অ্যাক্টিভিটি লগ</button>
+      <div className="space-y-2 rounded-2xl border border-line bg-surface p-4 shadow-sm">
+        <h3 className="font-bold text-accent">🗂️ ডেটা ব্যবস্থাপনা</h3>
+        <button className={btn + ' w-full'} onClick={backup}>💾 আমার সব ডেটার ব্যাকআপ নামান (JSON)</button>
+        <button className="w-full rounded-xl bg-accent-soft px-4 py-2.5 font-semibold text-accent" onClick={() => setRest(true)}>⬆️ ব্যাকআপ থেকে ফেরত আনুন</button>
+        <button className="w-full rounded-xl bg-accent-soft px-4 py-2.5 font-semibold text-accent" onClick={() => setAct(true)}>🕘 আমার অ্যাক্টিভিটি লগ</button>
+      </div>
       {act && <ActivityModal users={users} onClose={() => setAct(false)} />}
       {rest && <RestoreModal me={me} onClose={() => setRest(false)} onSaved={onRestored} />}
     </div>
