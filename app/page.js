@@ -4,7 +4,8 @@ import { supabase } from '../lib/supabase';
 import { DIV, DIS, UPA } from '../lib/bd';
 
 const inp = 'w-full rounded-xl border border-line bg-alt px-3 py-2.5 text-sm text-main focus:outline-none focus:ring-2 focus:ring-accent';
-const btn = 'rounded-xl bg-accent-grad text-inverse font-bold px-4 py-2.5 shadow-md active:scale-95 transition';
+const btn = 'rounded-xl bg-accent-grad text-on-accent font-bold px-4 py-2.5 shadow-md active:scale-95 transition';
+const lbl = 'mb-1.5 block text-sm font-semibold text-main';
 
 const QK = 'fq', NET = /fetch|network|load failed/i;
 const getQ = () => { try { return JSON.parse(localStorage.getItem(QK) || '[]'); } catch { return []; } };
@@ -159,42 +160,140 @@ function Gate({ user }) {
   return <Main user={user} />;
 }
 
+const bnErr = (m = '') => {
+  if (/invalid login/i.test(m)) return 'ইমেইল বা পাসওয়ার্ড ভুল।';
+  if (/not confirmed/i.test(m)) return 'ইমেইল এখনো কনফার্ম করা হয়নি। ইনবক্স দেখুন।';
+  if (/already (registered|been registered)/i.test(m)) return 'এই ইমেইলে আগে থেকেই অ্যাকাউন্ট আছে।';
+  if (/seconds|too many|rate limit|security purposes/i.test(m)) return 'অনেকবার চেষ্টা হয়েছে। কিছুক্ষণ পর আবার চেষ্টা করুন।';
+  if (/least 6/i.test(m)) return 'পাসওয়ার্ড কমপক্ষে ৬ অক্ষরের হতে হবে।';
+  return m;
+};
+
+function AuthShell({ sub, children }) {
+  return (
+    <main className="relative grid min-h-screen place-items-center bg-navy-grad p-4">
+      <div className="fixed right-4 top-4 z-10"><ThemeSwitcher /></div>
+      <div className="w-full max-w-[420px] overflow-hidden rounded-[22px] bg-surface shadow-[0_24px_80px_rgba(0,0,0,.4)]">
+        <div className="bg-navy-grad px-6 pb-6 pt-7 text-center text-white">
+          <div className="mx-auto mb-3 grid h-16 w-16 place-items-center rounded-2xl bg-gold-grad text-3xl shadow-[0_4px_16px_rgba(244,163,0,.4)]">🏪</div>
+          <h2 className="text-xl font-bold">ফিল্ড মার্কেটিং</h2>
+          <p className="mt-1 text-xs text-white/60">{sub}</p>
+        </div>
+        {children}
+      </div>
+    </main>
+  );
+}
+
 export default function App() {
   useBengaliNumerals();
-  const [user, setUser] = useState(null), [ready, setReady] = useState(false);
+  const [user, setUser] = useState(null), [ready, setReady] = useState(false), [recovery, setRecovery] = useState(false), [notice, setNotice] = useState('');
   useEffect(() => {
+    // রিসেট লিংকের মেয়াদ শেষ হলে Supabase URL-এর hash-এ error_code দেয়
+    if (/error_code=/.test(location.hash)) setNotice('পাসওয়ার্ড রিসেট লিংকের মেয়াদ শেষ বা অবৈধ। আবার "পাসওয়ার্ড ভুলে গেছেন?" থেকে নতুন লিংক নিন।');
     supabase.auth.getSession().then(({ data }) => { setUser(data.session?.user ?? null); setReady(true); });
     navigator.storage?.persist?.();
-    const { data: l } = supabase.auth.onAuthStateChange((e, s) => { if (s) setUser(s.user); else if (e === 'SIGNED_OUT') setUser(null); });
+    const { data: l } = supabase.auth.onAuthStateChange((e, s) => {
+      if (e === 'PASSWORD_RECOVERY') setRecovery(true);
+      if (s) setUser(s.user); else if (e === 'SIGNED_OUT') setUser(null);
+    });
     return () => l.subscription.unsubscribe();
   }, []);
   if (!ready) return <p className="p-10 text-center">লোড হচ্ছে…</p>;
-  return user ? <Gate user={user} /> : <Login />;
+  if (recovery && user) return <ResetPassword onDone={() => setRecovery(false)} onCancel={async () => { await supabase.auth.signOut(); setRecovery(false); }} />;
+  return user ? <Gate user={user} /> : <Login notice={notice} />;
 }
 
-function Login() {
-  const [m, setM] = useState('in'), [e, setE] = useState(''), [p, setP] = useState(''), [msg, setMsg] = useState('');
+function ResetPassword({ onDone, onCancel }) {
+  const [p, setP] = useState(''), [p2, setP2] = useState(''), [err, setErr] = useState(''), [ok, setOk] = useState(false), [busy, setBusy] = useState(false);
   const go = async (ev) => {
     ev.preventDefault();
-    const { error } = m === 'in' ? await supabase.auth.signInWithPassword({ email: e, password: p }) : await supabase.auth.signUp({ email: e, password: p });
-    setMsg(error ? error.message : m === 'up' ? 'অ্যাকাউন্ট তৈরি হয়েছে। এখন লগইন করুন।' : '');
+    setErr('');
+    if (p !== p2) { setErr('দুটি পাসওয়ার্ড মিলছে না।'); return; }
+    setBusy(true);
+    const { error } = await supabase.auth.updateUser({ password: p });
+    setBusy(false);
+    if (error) { setErr(bnErr(error.message)); return; }
+    history.replaceState(null, '', location.pathname);
+    setOk(true);
+    setTimeout(onDone, 1500);
   };
   return (
-    <main className="relative min-h-screen grid place-items-center p-5">
-      <div className="fixed right-4 top-4 z-10"><ThemeSwitcher /></div>
-      <form onSubmit={go} className="w-full max-w-sm space-y-3 rounded-3xl border border-line bg-surface p-6 shadow-lg">
-        <div className="mx-auto h-14 w-14 rounded-full bg-accent-grad ring-8 ring-accent-soft" />
-        <h1 className="text-center text-2xl font-bold text-accent">ফিল্ড মার্কেটিং</h1>
-        <input className={inp} type="email" placeholder="ইমেইল" value={e} onChange={(x) => setE(x.target.value)} required />
-        <input className={inp} type="password" placeholder="পাসওয়ার্ড (কমপক্ষে ৬ অক্ষর)" value={p} onChange={(x) => setP(x.target.value)} required minLength={6} />
-        {msg && <p className="text-sm text-danger">{msg}</p>}
-        <button className={btn + ' w-full'}>{m === 'in' ? 'লগইন করুন' : 'অ্যাকাউন্ট খুলুন'}</button>
-        <button type="button" className="w-full rounded-xl border border-line bg-surface py-2.5 text-sm font-semibold" onClick={() => supabase.auth.signInWithOAuth({ provider: 'google', options: { redirectTo: location.origin } })}>🔵 Google দিয়ে লগইন</button>
-        <button type="button" className="w-full text-sm text-accent underline" onClick={() => setM(m === 'in' ? 'up' : 'in')}>
-          {m === 'in' ? 'নতুন অ্যাকাউন্ট খুলুন' : 'আগে থেকে অ্যাকাউন্ট আছে'}
-        </button>
+    <AuthShell sub="নতুন পাসওয়ার্ড সেট করুন">
+      <form onSubmit={go} className="space-y-3.5 p-6">
+        <h3 className="font-bold text-main">নতুন পাসওয়ার্ড দিন</h3>
+        <div><label className={lbl}>নতুন পাসওয়ার্ড (কমপক্ষে ৬ অক্ষর)</label><input className={inp} type="password" autoComplete="new-password" minLength={6} required value={p} onChange={(x) => setP(x.target.value)} /></div>
+        <div><label className={lbl}>পাসওয়ার্ড আবার লিখুন</label><input className={inp} type="password" autoComplete="new-password" minLength={6} required value={p2} onChange={(x) => setP2(x.target.value)} /></div>
+        {err && <p className="rounded-xl bg-danger-soft p-3 text-sm text-danger">{err}</p>}
+        {ok && <p className="rounded-xl bg-success-soft p-3 text-sm text-success">✅ পাসওয়ার্ড পরিবর্তন হয়েছে। অ্যাপে নিয়ে যাওয়া হচ্ছে…</p>}
+        <button disabled={busy || ok} className={btn + ' w-full py-3 disabled:opacity-60'}>{busy ? 'সেভ হচ্ছে…' : 'পাসওয়ার্ড সেভ করুন'}</button>
+        <button type="button" className="w-full text-sm font-semibold text-accent underline" onClick={onCancel}>বাতিল করে লগইন পাতায় যান</button>
       </form>
-    </main>
+    </AuthShell>
+  );
+}
+
+function Login({ notice = '' }) {
+  const [m, setM] = useState('in'), [e, setE] = useState(''), [p, setP] = useState(''), [err, setErr] = useState(notice), [msg, setMsg] = useState(''), [busy, setBusy] = useState(false), [show, setShow] = useState(false);
+  const switchTo = (k) => { setM(k); setErr(''); setMsg(''); };
+  const go = async (ev) => {
+    ev.preventDefault();
+    setErr(''); setMsg(''); setBusy(true);
+    const email = e.trim();
+    if (m === 'forgot') {
+      const { error } = await supabase.auth.resetPasswordForEmail(email, { redirectTo: location.origin });
+      setBusy(false);
+      if (error) setErr(bnErr(error.message));
+      else setMsg('রিসেট লিংক পাঠানো হয়েছে। ইনবক্স ও স্প্যাম ফোল্ডার দেখুন, তারপর লিংকে ক্লিক করুন।');
+      return;
+    }
+    const { error } = m === 'in' ? await supabase.auth.signInWithPassword({ email, password: p }) : await supabase.auth.signUp({ email, password: p });
+    setBusy(false);
+    if (error) setErr(bnErr(error.message));
+    else if (m === 'up') { setMsg('অ্যাকাউন্ট তৈরি হয়েছে। এখন লগইন করুন।'); setM('in'); setP(''); }
+  };
+  const isForgot = m === 'forgot';
+  return (
+    <AuthShell sub={isForgot ? 'পাসওয়ার্ড রিসেট করুন' : 'দোকান, ভিজিট ও বাকি — এক জায়গায়'}>
+      {!isForgot && (
+        <div className="flex border-b-2 border-line">
+          {[['in', 'লগইন'], ['up', 'নতুন অ্যাকাউন্ট']].map(([k, l]) => (
+            <button key={k} type="button" onClick={() => switchTo(k)} className={`-mb-[2px] flex-1 border-b-2 py-3.5 text-sm font-semibold transition ${m === k ? 'border-gold text-main' : 'border-transparent text-sub'}`}>{l}</button>
+          ))}
+        </div>
+      )}
+      <form onSubmit={go} className="space-y-3.5 p-6">
+        {isForgot && (
+          <div>
+            <h3 className="font-bold text-main">পাসওয়ার্ড ভুলে গেছেন?</h3>
+            <p className="mt-1 text-sm text-sub">আপনার ইমেইলে একটি রিসেট লিংক পাঠানো হবে।</p>
+          </div>
+        )}
+        <div><label className={lbl}>ইমেইল</label><input className={inp} type="email" autoComplete="email" value={e} onChange={(x) => setE(x.target.value)} required /></div>
+        {!isForgot && (
+          <div>
+            <label className={lbl}>পাসওয়ার্ড (কমপক্ষে ৬ অক্ষর)</label>
+            <div className="relative">
+              <input className={inp + ' pr-14'} type={show ? 'text' : 'password'} autoComplete={m === 'in' ? 'current-password' : 'new-password'} minLength={6} required value={p} onChange={(x) => setP(x.target.value)} />
+              <button type="button" className="absolute right-2 top-1/2 -translate-y-1/2 rounded-lg px-2 py-1 text-xs font-semibold text-accent" onClick={() => setShow(!show)}>{show ? 'লুকান' : 'দেখুন'}</button>
+            </div>
+          </div>
+        )}
+        {m === 'in' && (
+          <div className="text-right"><button type="button" className="text-sm font-semibold text-accent underline" onClick={() => switchTo('forgot')}>পাসওয়ার্ড ভুলে গেছেন?</button></div>
+        )}
+        {err && <p className="rounded-xl bg-danger-soft p-3 text-sm text-danger">{err}</p>}
+        {msg && <p className="rounded-xl bg-success-soft p-3 text-sm text-success">{msg}</p>}
+        <button disabled={busy} className={btn + ' w-full py-3 disabled:opacity-60'}>{busy ? 'অপেক্ষা করুন…' : isForgot ? 'রিসেট লিংক পাঠান' : m === 'in' ? 'লগইন করুন' : 'অ্যাকাউন্ট খুলুন'}</button>
+        {!isForgot && (
+          <>
+            <div className="flex items-center gap-3 text-xs text-sub"><span className="h-px flex-1 bg-line" />অথবা<span className="h-px flex-1 bg-line" /></div>
+            <button type="button" className="w-full rounded-xl border border-line bg-surface py-2.5 text-sm font-semibold text-main" onClick={() => supabase.auth.signInWithOAuth({ provider: 'google', options: { redirectTo: location.origin } })}>🔵 Google দিয়ে লগইন</button>
+          </>
+        )}
+        {isForgot && <button type="button" className="w-full text-sm font-semibold text-accent underline" onClick={() => switchTo('in')}>← লগইনে ফিরে যান</button>}
+      </form>
+    </AuthShell>
   );
 }
 
@@ -308,10 +407,16 @@ function Main({ user }) {
   const nav = [['home', 'হোম', '🏠'], ['shops', 'দোকান', '🏪'], ['prods', 'পণ্য', '📦'], ['rep', 'রিপোর্ট', '📊'], ['users', 'আমি', '👤']];
   return (
     <div className="mx-auto min-h-screen max-w-3xl pb-24">
-      <header className="sticky top-0 z-10 rounded-b-3xl border-b border-line bg-header p-4 text-main shadow-sm backdrop-blur">
-        <div className="flex items-center justify-between">
-          <h1 className="bg-accent-grad bg-clip-text text-xl font-bold text-transparent">ফিল্ড মার্কেটিং</h1>
-          <div className="flex items-center gap-3"><ThemeSwitcher /><button className="text-sm text-accent underline" onClick={async () => { ['fc', QK, 'fn', 'fu', 'fp', 'fpay'].forEach((k) => localStorage.removeItem(k)); await supabase.auth.signOut(); }}>লগআউট</button></div>
+      <header className="sticky top-0 z-10 rounded-b-3xl bg-navy-grad p-4 text-white shadow-[0_2px_20px_rgba(0,0,0,.3)]">
+        <div className="flex items-center justify-between gap-3">
+          <div className="flex min-w-0 items-center gap-3">
+            <div className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-gold-grad text-xl shadow-md">🏪</div>
+            <div className="min-w-0">
+              <h1 className="truncate text-lg font-bold leading-tight">ফিল্ড মার্কেটিং</h1>
+              <p className="truncate text-[11px] text-white/60">{user.email}</p>
+            </div>
+          </div>
+          <div className="flex shrink-0 items-center gap-2"><ThemeSwitcher /><button className="rounded-lg bg-white/10 px-2.5 py-1.5 text-xs font-semibold text-white ring-1 ring-white/20" onClick={async () => { ['fc', QK, 'fn', 'fu', 'fp', 'fpay'].forEach((k) => localStorage.removeItem(k)); await supabase.auth.signOut(); }}>লগআউট</button></div>
         </div>
         {(tab === 'shops' || tab === 'prods') && (
           <div className="mt-3 flex gap-2">
@@ -383,7 +488,7 @@ function Main({ user }) {
                 </div>
               </div>
             )}
-            <p className="pt-4 text-center text-xs text-sub">ভার্সন ১৬ · সহজ হোম স্ক্রিন, দোকানের পাতায় ট্যাব</p>
+            <p className="pt-4 text-center text-xs text-sub">ভার্সন ১৭ · নতুন ডিজাইন ও পাসওয়ার্ড রিসেট</p>
           </>
         )}
         {tab === 'rep' && <Report shops={shops} prods={prods} areas={areas} users={users} admin={admin} vlog={visits} orders={orders} pays={pays} comp={comp} me={user.id} />}
@@ -416,7 +521,7 @@ function Main({ user }) {
       {(tab === 'shops' || (tab === 'prods' && admin)) && <button className={btn + ' fixed bottom-24 right-5 z-20 !rounded-full !px-5 !py-4 text-lg'} onClick={() => setModal({ k: tab === 'shops' ? 'shops' : 'products' })}>+</button>}
       <nav className="fixed inset-x-0 bottom-0 z-20 mx-auto flex max-w-3xl justify-around rounded-t-3xl bg-surface p-2 border-t border-line shadow-[0_-2px_12px_rgba(0,0,0,.05)]">
         {nav.map(([k, l, i]) => (
-          <button key={k} onClick={() => { setTab(k); setQ(''); }} className={`flex-1 rounded-2xl py-2 text-sm transition ${tab === k ? 'bg-accent-soft font-bold text-accent' : 'text-sub'}`}>
+          <button key={k} onClick={() => { setTab(k); setQ(''); }} className={`flex-1 rounded-2xl py-2 text-sm transition ${tab === k ? 'bg-accent-grad font-bold text-on-accent shadow-md' : 'text-sub'}`}>
             <div className="text-xl">{i}</div>{l}
           </button>
         ))}
@@ -442,7 +547,7 @@ function Shop({ s, del, edit, open, can, visit }) {
       {s.dist != null && <p className="mt-1 text-xs font-semibold text-accent">📍 {s.dist < 1 ? `${Math.round(s.dist * 1000)} মিটার` : `${s.dist.toFixed(1)} কিমি`} দূরে</p>}
       {s.visit_note && <p className="mt-2 text-sm">{s.visit_note}{s.last_visit ? ` (${s.last_visit})` : ''}</p>}
       <div className="mt-3 flex gap-2 text-sm">
-        {s.phone && <a className="rounded-lg bg-accent-grad px-3 py-1.5 text-inverse" href={`tel:${s.phone}`}>📞 কল</a>}
+        {s.phone && <a className="rounded-lg bg-accent-grad px-3 py-1.5 text-on-accent" href={`tel:${s.phone}`}>📞 কল</a>}
         <button className="rounded-lg bg-accent-soft px-3 py-1.5 text-accent" onClick={() => visit(s)}>✅ ভিজিট</button><a className="rounded-lg bg-accent-soft px-3 py-1.5" target="_blank" rel="noreferrer" href={mapUrl(s)}>📍 ম্যাপ</a>
         {can && <span className="ml-auto flex gap-3"><button className="text-accent" onClick={() => edit(s)}>✏️ এডিট</button><button className="text-danger" onClick={() => del('shops', s.id)}>মুছুন</button></span>}
       </div>
@@ -1172,7 +1277,7 @@ function DupModal({ groups, areas, visits, orders, onClose, onDone }) {
             {g.map((x) => (
               <div key={x.id} className="flex items-center justify-between gap-2 text-sm">
                 <div className="min-w-0"><b className="block truncate">{x.name}</b><p className="truncate text-xs text-sub">{[x.phone, x.areas?.name, x.address].filter(Boolean).join(' · ')}</p><p className="text-xs text-sub">{cnt(x.id)}</p></div>
-                <button className="shrink-0 rounded-lg bg-accent-grad px-3 py-1.5 text-xs font-semibold text-inverse" disabled={busy} onClick={() => merge(x, g)}>✔ রাখুন</button>
+                <button className="shrink-0 rounded-lg bg-accent-grad px-3 py-1.5 text-xs font-semibold text-on-accent" disabled={busy} onClick={() => merge(x, g)}>✔ রাখুন</button>
               </div>
             ))}
           </div>
@@ -1307,7 +1412,7 @@ function RouteModal({ shops, due, onClose, onOpen }) {
         <button className="rounded-xl bg-accent-soft px-3 py-2 text-sm font-semibold text-accent" onClick={() => navigator.geolocation.getCurrentPosition((g) => setPos({ lat: g.coords.latitude, lng: g.coords.longitude }), () => alert('লোকেশনের অনুমতি দিন ও GPS চালু করুন'), { enableHighAccuracy: true, timeout: 15000 })}>{pos ? '✅ আপনার অবস্থান নেওয়া হয়েছে' : '📍 আমার অবস্থান থেকে সাজান'}</button>
         {route.map((x, i) => (
           <button key={x.id} onClick={() => onOpen(x)} className="flex w-full items-center gap-3 rounded-xl border border-line bg-alt p-3 text-left text-sm">
-            <b className="grid h-7 w-7 shrink-0 place-items-center rounded-full bg-accent-grad text-inverse">{i + 1}</b>
+            <b className="grid h-7 w-7 shrink-0 place-items-center rounded-full bg-accent-grad text-on-accent">{i + 1}</b>
             <span className="min-w-0 flex-1"><b className="block truncate">{x.name}</b><span className="block truncate text-xs text-sub">{addr(x) || x.phone || ''}</span></span>
             {pos && <span className="shrink-0 text-xs text-accent">{km(pos, x).toFixed(1)} কিমি</span>}
           </button>

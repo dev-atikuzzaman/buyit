@@ -12,7 +12,7 @@ const f = localFont({
   display: 'swap',
 });
 export const metadata = { title: 'ফিল্ড মার্কেটিং', manifest: '/manifest.json', icons: { icon: [{ url: '/icon-192.png', sizes: '192x192', type: 'image/png' }, { url: '/icon-512.png', sizes: '512x512', type: 'image/png' }], apple: '/apple-touch-icon.png' } };
-export const viewport = { themeColor: '#2F7A66', width: 'device-width', initialScale: 1 };
+export const viewport = { themeColor: '#0D1B2A', width: 'device-width', initialScale: 1 };
 export default function Root({ children }) {
   return (
     <html lang="bn" suppressHydrationWarning>
