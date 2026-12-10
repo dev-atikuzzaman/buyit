@@ -205,6 +205,9 @@ function Main({ user }) {
   const [role, setRole] = useState('staff'), [users, setUsers] = useState([]), [det, setDet] = useState(null), [visits, setVisits] = useState([]);
   const [perm, setPerm] = useState(''), [sa, setSa] = useState([]), [pos, setPos] = useState(null), [orders, setOrders] = useState([]), [pays, setPays] = useState([]), [view, setView] = useState('list'), [lf, setLf] = useState({}), [comp, setComp] = useState([]);
   const [proms, setProms] = useState([]), [pay, setPay] = useState(null);
+  const [syncing, setSyncing] = useState(false);
+  const [toast, setToast] = useState(''), toastT = useRef(null);
+  const notify = (msg) => { setToast(msg); clearTimeout(toastT.current); toastT.current = setTimeout(() => setToast(''), 4000); };
   const admin = true; // প্রত্যেকে নিজের ডেটার মালিক
   const load = async () => {
     const [a, s, p] = await Promise.all([
@@ -223,6 +226,8 @@ function Main({ user }) {
   const flush = async () => {
     if (!navigator.onLine) return;
     const list = getQ(), rest = [];
+    if (list.length) setSyncing(true);
+    let failed = 0;
     for (const it of list) {
       let row = it.r, pend = it;
       if (it.pk) {
@@ -235,9 +240,12 @@ function Main({ user }) {
       }
       const { error } = await supabase.from(pend.t).insert(row);
       if (error && NET.test(error.message)) rest.push(pend);
-      else if (error) alert('সংরক্ষণ হয়নি: ' + error.message);
+      else if (error) failed++;
     }
-    putQ(rest); setPending(rest.length); if (list.length) load();
+    putQ(rest); setPending(rest.length); setSyncing(false);
+    if (failed) notify(`⚠️ ${failed}টি তথ্য সংরক্ষণ হয়নি, ফোনেই জমা আছে`);
+    else if (list.length && !rest.length) notify(`✅ ${list.length}টি তথ্য সার্ভারে সংরক্ষণ হয়েছে`);
+    if (list.length) load();
   };
   useEffect(() => {
     const on = () => { setOnline(navigator.onLine); flush(); }, pop = () => setDet(null);
@@ -275,14 +283,14 @@ function Main({ user }) {
   const dupG = useMemo(() => (admin ? dupGroups(shops) : []), [shops, admin]);
   const dvf = DIV.find((x) => x[1] === lf.division), dsf = DIS.find((x) => x[2] === lf.district && x[1] === dvf?.[0]);
   const fsn = useMemo(() => pos ? fs.map((x) => ({ ...x, dist: x.lat != null && x.lng != null ? km(pos, x) : null })).sort((a, b) => (a.dist ?? 1e9) - (b.dist ?? 1e9)) : fs, [fs, pos]);
-  const del = async (t, id) => { if (confirm('মুছে ফেলবেন?')) { const { error } = await supabase.from(t).delete().eq('id', id); if (error) alert('মুছতে ইন্টারনেট দরকার'); else { load(); return true; } } };
+  const del = async (t, id) => { if (confirm(`এই ${F_LABEL[t] || 'তথ্য'}টি মুছে ফেলবেন? এটি ফিরিয়ে আনা যাবে না।`)) { const { error } = await supabase.from(t).delete().eq('id', id); if (error) notify('মুছতে ইন্টারনেট দরকার'); else { load(); return true; } } };
   const open = (k, row) => { history.pushState({ d: 1 }, ''); setDet({ k, row }); };
   const loadPay = async () => {
     const r = await supabase.from('user_settings').select('*').maybeSingle();
     if (!r.error) { setPay(r.data || {}); try { localStorage.setItem('fpay', JSON.stringify(r.data || {})); } catch {} }
     else { try { setPay(JSON.parse(localStorage.getItem('fpay') || '{}')); } catch {} }
   };
-  const donePromise = async (id, v = true) => { const { error } = await supabase.from('promises').update({ done: v }).eq('id', id); if (error) alert('ইন্টারনেট দরকার'); else load(); };
+  const donePromise = async (id, v = true) => { const { error } = await supabase.from('promises').update({ done: v }).eq('id', id); if (error) notify('ইন্টারনেট দরকার'); else load(); };
   const loadMe = async () => {
     const m = await supabase.from('profiles').select('role').eq('id', user.id).maybeSingle();
     if (m.data) setRole(m.data.role);
@@ -307,7 +315,7 @@ function Main({ user }) {
         </div>
         {(tab === 'shops' || tab === 'prods') && (
           <div className="mt-3 flex gap-2">
-            <input className={inp + ' text-main'} placeholder="🔍 খুঁজুন…" value={q} onChange={(e) => setQ(e.target.value)} />
+            <div className="relative flex-1"><input className={inp + ' text-main' + (q ? ' pr-8' : '')} placeholder="🔍 খুঁজুন…" value={q} onChange={(e) => setQ(e.target.value)} />{q && <button type="button" className="absolute right-3 top-1/2 -translate-y-1/2 text-sub" onClick={() => setQ('')}>✕</button>}</div>
             {tab === 'shops' && (
               <select className={inp + ' w-40 text-main'} value={af} onChange={(e) => setAf(e.target.value)}>
                 <option value="">সব এলাকা</option>
@@ -317,7 +325,8 @@ function Main({ user }) {
           </div>
         )}
       </header>
-      {(pending > 0 || !online) && <p className="mx-4 mt-3 rounded-xl bg-warn-soft p-3 text-sm text-warn">{!online ? '📴 অফলাইন মোড। ' : ''}{pending > 0 ? `${pending}টি তথ্য ইন্টারনেটের অপেক্ষায়, সংযোগ এলে নিজে থেকে সেভ হবে।` : 'নতুন তথ্য যোগ করলে ফোনে জমা থাকবে।'}</p>}
+      {(pending > 0 || !online) && <p className="mx-4 mt-3 rounded-xl bg-warn-soft p-3 text-sm text-warn">{!online ? '📴 অফলাইন মোড। ' : syncing ? '🔄 সিঙ্ক হচ্ছে… ' : ''}{pending > 0 ? `${pending}টি তথ্য ইন্টারনেটের অপেক্ষায়, সংযোগ এলে নিজে থেকে সেভ হবে।` : 'নতুন তথ্য যোগ করলে ফোনে জমা থাকবে।'}</p>}
+      {toast && <div className="fixed inset-x-0 bottom-20 z-40 mx-auto max-w-sm px-4"><p className="rounded-xl bg-ink px-4 py-2.5 text-center text-sm text-inverse shadow-lg">{toast}</p></div>}
       <main className="space-y-3 p-4">
         {tab === 'home' && (
           <>
@@ -367,8 +376,11 @@ function Main({ user }) {
             {[...shops].sort((a, b) => (b.last_visit || '').localeCompare(a.last_visit || '')).slice(0, 5).map((s) => <Shop key={s.id} s={s} del={del} can={admin || s.created_by === user.id} edit={(r) => setModal({ k: 'shops', row: r })} open={(r) => open('shops', r)} visit={(r) => setModal({ k: 'visits', row: { slat: r.lat, slng: r.lng, shop_id: r.id, visited_on: today } })} />)}
             {!shops.length && (
               <div className="space-y-2 rounded-2xl border border-dashed border-line p-4 text-center">
-                <p className="text-sm text-sub">এখনো কোনো দোকান নেই।</p>
-                <button className={btn} onClick={() => setModal({ k: 'shops' })}>+ প্রথম দোকান যোগ করুন</button>
+                <p className="text-sm text-sub">{areas.length ? 'এখনো কোনো দোকান নেই।' : 'শুরু করতে প্রথমে একটা এলাকা, তারপর দোকান যোগ করুন।'}</p>
+                <div className="flex justify-center gap-2">
+                  {!areas.length && <button className="rounded-xl bg-accent-soft px-4 py-2.5 font-semibold text-accent" onClick={() => setModal({ k: 'areas' })}>+ এলাকা</button>}
+                  <button className={btn} onClick={() => setModal({ k: 'shops' })}>+ প্রথম দোকান যোগ করুন</button>
+                </div>
               </div>
             )}
             <p className="pt-4 text-center text-xs text-sub">ভার্সন ১৬ · সহজ হোম স্ক্রিন, দোকানের পাতায় ট্যাব</p>
@@ -439,9 +451,11 @@ function Shop({ s, del, edit, open, can, visit }) {
 }
 
 function Modal({ cfg, areas, init, shops, onClose, onSaved, onQueued }) {
-  const [title, table, fields] = cfg, id = init?.id, [v, setV] = useState(init || {}), [err, setErr] = useState(''), [pick, setPick] = useState(false), [scan, setScan] = useState(false);
+  const [title, table, fields] = cfg, id = init?.id, [v, setV] = useState(init || {}), [err, setErr] = useState(''), [pick, setPick] = useState(false), [scan, setScan] = useState(false), [busy, setBusy] = useState(false);
   const save = async (e) => {
     e.preventDefault();
+    if (busy) return;
+    setBusy(true);
     const row = {}, vv = { ...v };
     let pk = null, pf = null;
     if (v._file) {
@@ -449,20 +463,20 @@ function Modal({ cfg, areas, init, shops, onClose, onSaved, onQueued }) {
       if (navigator.onLine) {
         const u = await up(v._file, bucket);
         if (u) vv[field] = u;
-        else { setErr('ছবি আপলোড হয়নি। ইন্টারনেট ও Storage সেটআপ দেখুন।'); return; }
+        else { setErr('ছবি আপলোড হয়নি। ইন্টারনেট ও Storage সেটআপ দেখুন।'); setBusy(false); return; }
       } else {
         // অফলাইন: ছবি এখনই আপলোড না করে ফোনেই (IndexedDB) জমা রাখা হয়, সংযোগ এলে flush() আপলোড করবে
         try { const blob = await toJpeg(v._file); pk = crypto.randomUUID(); await idbPut(pk, blob); pf = field; }
-        catch { setErr('ছবি প্রসেস করা যায়নি।'); return; }
+        catch { setErr('ছবি প্রসেস করা যায়নি।'); setBusy(false); return; }
       }
     }
     fields.forEach(([k]) => { const x = vv[k]; if (x === '' || x == null) { if (id) row[k] = null; } else row[k] = x; });
-    if (table === 'shops' && !id) { const d = dupOf(row, shops); if (d && !confirm(`"${d.name}" নামে বা ফোনে একই ধরনের দোকান আগে থেকেই আছে। তবুও নতুন যোগ করবেন?`)) return; }
+    if (table === 'shops' && !id) { const d = dupOf(row, shops); if (d && !confirm(`"${d.name}" নামে বা ফোনে একই ধরনের দোকান আগে থেকেই আছে। তবুও নতুন যোগ করবেন?`)) { setBusy(false); return; } }
     const r = id ? await supabase.from(table).update(row).eq('id', id) : await supabase.from(table).insert(row);
     if (!r.error) { onSaved(); onClose(); return; }
     const off = !navigator.onLine || NET.test(r.error.message);
-    if (off && !id) { putQ([...getQ(), { t: table, r: row, ...(pk ? { pk, pf } : {}) }]); onQueued(); onClose(); }
-    else setErr(off ? 'এডিট করতে ইন্টারনেট দরকার।' : r.error.message);
+    if (off && !id) { putQ([...getQ(), { t: table, r: row, ...(pk ? { pk, pf } : {}) }]); onQueued(); onClose(); return; }
+    setErr(off ? 'এডিট করতে ইন্টারনেট দরকার।' : r.error.message); setBusy(false);
   };
   return (
     <div className="fixed inset-0 z-30 grid items-end bg-black/50 sm:place-items-center" onClick={onClose}>
@@ -487,7 +501,7 @@ function Modal({ cfg, areas, init, shops, onClose, onSaved, onQueued }) {
           (NOTE_KEYS.includes(k) ? <VoiceInput key={k} value={v[k] || ''} onChange={(x) => setV({ ...v, [k]: x })} placeholder={l} /> : <label key={k} className="block text-xs text-sub">{t === 'date' && <span className="mb-1 block">{l}</span>}<input className={inp} type={t || 'text'} placeholder={l} required={!!r} defaultValue={v[k] ?? ''} onChange={(e) => setV({ ...v, [k]: e.target.value })} /></label>)
         ))}
         {err && <p className="text-sm text-danger">{err}</p>}
-        <div className="flex gap-2"><button className={btn + ' flex-1'}>সংরক্ষণ করুন</button><button type="button" className="rounded-xl bg-alt px-4" onClick={onClose}>বাতিল</button></div>
+        <div className="flex gap-2"><button disabled={busy} className={btn + ' flex-1 disabled:opacity-60'}>{busy ? 'সংরক্ষণ হচ্ছে…' : 'সংরক্ষণ করুন'}</button><button type="button" className="rounded-xl bg-alt px-4" onClick={onClose}>বাতিল</button></div>
       </form>
       {pick && <MapPicker q0={[v.name, v.village, v.upazila, v.district].filter(Boolean).join(' ')} init={v.lat != null ? { lat: Number(v.lat), lng: Number(v.lng) } : null} onClose={() => setPick(false)} onPick={(lat, lng) => { setV({ ...v, lat, lng }); setPick(false); }} />}
       {scan && <Scanner onCode={(c) => { setV({ ...v, barcode: c }); setScan(false); }} onClose={() => setScan(false)} />}
@@ -917,7 +931,7 @@ function Users({ users, me, pay, onPay, onRestored }) {
 function OrderModal({ shop, prods, orders, prefill, onClose, onSaved, onQueued }) {
   const toRows = (items) => (items || []).map((i) => { const p = prods.find((x) => x.id === i.pid) || prods.find((x) => x.name === i.name); return p ? { pid: p.id, qty: Number(i.qty) || 1 } : null; }).filter(Boolean);
   const last = orders.find((o) => o.shop_id === shop);
-  const [rows, setRows] = useState(toRows(prefill)), [paid, setPaid] = useState(''), [note, setNote] = useState(''), [err, setErr] = useState(''), [disc, setDisc] = useState(''), [q, setQ] = useState(''), [scan, setScan] = useState(false), [smsg, setSmsg] = useState('');
+  const [rows, setRows] = useState(toRows(prefill)), [paid, setPaid] = useState(''), [note, setNote] = useState(''), [err, setErr] = useState(''), [disc, setDisc] = useState(''), [q, setQ] = useState(''), [scan, setScan] = useState(false), [smsg, setSmsg] = useState(''), [busy, setBusy] = useState(false);
   const add = (pid) => setRows((rs) => (rs.some((r) => r.pid === pid) ? rs.map((r) => (r.pid === pid ? { ...r, qty: Number(r.qty) + 1 } : r)) : [...rs, { pid, qty: 1 }]));
   const setQty = (pid, val) => setRows((rs) => rs.map((r) => (r.pid === pid ? { ...r, qty: val } : r)));
   const items = rows.map((r) => { const p = prods.find((x) => x.id === r.pid); return { name: p.name, qty: Number(r.qty) || 1, price: Number(p.price) || 0, pid: p.id, ...(p.cost != null ? { cost: Number(p.cost) } : {}) }; });
@@ -930,11 +944,14 @@ function OrderModal({ shop, prods, orders, prefill, onClose, onSaved, onQueued }
   };
   const save = async (e) => {
     e.preventDefault();
+    if (busy) return;
     if (!items.length) return setErr('অন্তত একটি পণ্য যোগ করুন');
+    setBusy(true);
     const row = { shop_id: shop, items, total, discount: Number(disc) || 0, paid: Number(paid) || 0, note: note || null };
     const { error } = await supabase.from('orders').insert(row);
     if (!error) { onSaved(); onClose(); return; }
-    if (!navigator.onLine || NET.test(error.message)) { putQ([...getQ(), { t: 'orders', r: row }]); onQueued(); onClose(); } else setErr(error.message);
+    if (!navigator.onLine || NET.test(error.message)) { putQ([...getQ(), { t: 'orders', r: row }]); onQueued(); onClose(); return; }
+    setErr(error.message); setBusy(false);
   };
   return (
     <div className="fixed inset-0 z-30 grid items-end bg-black/50 sm:place-items-center" onClick={onClose}>
@@ -966,7 +983,7 @@ function OrderModal({ shop, prods, orders, prefill, onClose, onSaved, onQueued }
         <input className={inp} type="number" placeholder="নগদ/অগ্রিম পেয়েছেন (৳)" value={paid} onChange={(e) => setPaid(e.target.value)} />
         <VoiceInput value={note} onChange={setNote} placeholder="নোট (মুখে বলেও লিখতে পারেন 🎤)" />
         {err && <p className="text-sm text-danger">{err}</p>}
-        <div className="flex gap-2"><button className={btn + ' flex-1'}>অর্ডার সংরক্ষণ</button><button type="button" className="rounded-xl bg-alt px-4" onClick={onClose}>বাতিল</button></div>
+        <div className="flex gap-2"><button disabled={busy} className={btn + ' flex-1 disabled:opacity-60'}>{busy ? 'সংরক্ষণ হচ্ছে…' : 'অর্ডার সংরক্ষণ'}</button><button type="button" className="rounded-xl bg-alt px-4" onClick={onClose}>বাতিল</button></div>
       </form>
       {scan && <Scanner onCode={onCode} msg={smsg} onClose={() => setScan(false)} />}
     </div>
