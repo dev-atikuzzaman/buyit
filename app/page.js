@@ -36,6 +36,7 @@ const KINDS = ['পার্সোনাল', 'এজেন্ট', 'মার�
 const enDigits = (t) => String(t ?? '').replace(/[০-৯]/g, (c) => '০১২৩৪৫৬৭৮৯'.indexOf(c));
 const BN_D = '০১২৩৪৫৬৭৮৯';
 const bn = (x) => String(x ?? '').replace(/[0-9]/g, (d) => BN_D[d]);
+const invNo = (n) => n != null ? `INV-${String(n).padStart(6, '0')}` : '';
 const r2 = (n) => Math.round(Number(n || 0) * 100) / 100;
 const payLines = (pay) => [pay?.bkash && `📱 বিকাশ${pay.bkash_type ? ` (${pay.bkash_type})` : ''}: ${pay.bkash}`, pay?.nagad && `📱 নগদ${pay.nagad_type ? ` (${pay.nagad_type})` : ''}: ${pay.nagad}`].filter(Boolean);
 const dueText = (shop, due, pay, pr) => {
@@ -44,6 +45,27 @@ const dueText = (shop, due, pay, pr) => {
 };
 const smsTo = (shop, text) => `sms:${String(shop.phone || '').replace(/[^\d+]/g, '')}?body=${encodeURIComponent(text)}`;
 const dueOfShop = (id, orders, pays) => orders.filter((o) => o.shop_id === id).reduce((a, o) => a + Number(o.total) - Number(o.paid || 0), 0) - pays.filter((y) => y.shop_id === id).reduce((a, y) => a + Number(y.amount), 0);
+// FIFO এজিং: প্রতিটা দোকানের মোট আদায় আগের অর্ডারগুলোর বাকিতে প্রথমে বসিয়ে, বাকি থাকা অংশ অর্ডারের তারিখ অনুযায়ী বয়স হিসাব করে বাকেটে ভাগ করা হয়
+function agingOf(shops, orders, pays) {
+  const today = new Date(), byShop = {}, tot = { d7: 0, d15: 0, d30: 0, d30p: 0 };
+  const dayAge = (d) => Math.floor((today - new Date(d)) / 864e5);
+  shops.forEach((s) => {
+    const os = orders.filter((o) => o.shop_id === s.id).slice().sort((a, b) => a.ordered_on.localeCompare(b.ordered_on));
+    let payLeft = pays.filter((y) => y.shop_id === s.id).reduce((a, y) => a + Number(y.amount), 0);
+    const b = { d7: 0, d15: 0, d30: 0, d30p: 0 };
+    os.forEach((o) => {
+      let bal = Number(o.total) - Number(o.paid || 0);
+      if (bal <= 0) return;
+      if (payLeft >= bal) { payLeft -= bal; return; }
+      bal -= payLeft; payLeft = 0;
+      if (bal <= 0) return;
+      const age = dayAge(o.ordered_on), k = age <= 7 ? 'd7' : age <= 15 ? 'd15' : age <= 30 ? 'd30' : 'd30p';
+      b[k] += bal; tot[k] += bal;
+    });
+    if (b.d7 + b.d15 + b.d30 + b.d30p > 0) byShop[s.id] = b;
+  });
+  return { tot, byShop };
+}
 const costOf = (i, prods) => { if (i.cost != null && i.cost !== '') return Number(i.cost); const p = prods.find((x) => x.id === i.pid); return p && p.cost != null ? Number(p.cost) : null; };
 function orderProfit(o, prods) {
   let sub = 0, rev = 0, cost = 0, miss = 0;
@@ -54,7 +76,7 @@ function orderProfit(o, prods) {
 function printLedger(shop, os, ps, by, pay, pr) {
   const rows = [];
   os.forEach((o) => {
-    rows.push({ d: o.ordered_on, k: 0, c: o.created_at || '', t: 'অর্ডার' + (o.note ? ' — ' + o.note : ''), s: (o.items || []).map((i) => `${i.name} × ${bn(i.qty)} (৳${bn(i.price)})`).join(', ') + (o.discount > 0 ? ` · ছাড় ৳${bn(o.discount)}` : ''), dr: Number(o.total) });
+    rows.push({ d: o.ordered_on, k: 0, c: o.created_at || '', t: `অর্ডার${o.invoice_no != null ? ` ${invNo(o.invoice_no)}` : ''}` + (o.note ? ' — ' + o.note : ''), s: (o.items || []).map((i) => `${i.name} × ${bn(i.qty)} (৳${bn(i.price)})`).join(', ') + (o.discount > 0 ? ` · ছাড় ৳${bn(o.discount)}` : ''), dr: Number(o.total) });
     if (Number(o.paid) > 0) rows.push({ d: o.ordered_on, k: 1, c: o.created_at || '', t: 'নগদ/অগ্রিম (অর্ডারের সময়)', cr: Number(o.paid) });
   });
   ps.forEach((y) => rows.push({ d: y.paid_on, k: 2, c: y.created_at || '', t: 'আদায়' + (y.note ? ' — ' + y.note : ''), cr: Number(y.amount) }));
@@ -74,14 +96,14 @@ function openPrint(html) {
 }
 const esc = (t) => String(t ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const waUrl = (shop, o) => {
-  const lines = ['📦 অর্ডার স্লিপ', `দোকান: ${shop.name}`, `তারিখ: ${bn(o.ordered_on)}`, ...(o.items || []).map((i) => `• ${i.name} × ${bn(i.qty)} = ৳${bn(i.qty * i.price)}`), ...(o.discount > 0 ? [`ছাড়: ৳${bn(o.discount)}`] : []), `মোট: ৳${bn(o.total)}`, `নগদ/অগ্রিম: ৳${bn(o.paid || 0)}`, `এই অর্ডারের বাকি: ৳${bn(o.total - (o.paid || 0))}`];
+  const lines = ['📦 অর্ডার স্লিপ' + (o.invoice_no != null ? ` #${invNo(o.invoice_no)}` : ''), `দোকান: ${shop.name}`, `তারিখ: ${bn(o.ordered_on)}`, ...(o.items || []).map((i) => `• ${i.name} × ${bn(i.qty)} = ৳${bn(i.qty * i.price)}`), ...(o.discount > 0 ? [`ছাড়: ৳${bn(o.discount)}`] : []), `মোট: ৳${bn(o.total)}`, `নগদ/অগ্রিম: ৳${bn(o.paid || 0)}`, `এই অর্ডারের বাকি: ৳${bn(o.total - (o.paid || 0))}`];
   let n = String(shop.phone || '').replace(/\D/g, ''); if (n.startsWith('0')) n = '88' + n;
   return `https://wa.me/${n}?text=${encodeURIComponent(lines.join('\n'))}`;
 };
 function printSlip(shop, o, by) {
   const rows = (o.items || []).map((i) => `<tr><td>${esc(i.name)}</td><td>${bn(i.qty)}</td><td>৳${bn(i.price)}</td><td>৳${bn(i.qty * i.price)}</td></tr>`).join('');
   const w = window.open('', '_blank'); if (!w) return alert('পপ-আপ ব্লক হয়েছে, অনুমতি দিন');
-  w.document.write(`<!doctype html><meta charset="utf-8"><title>অর্ডার স্লিপ</title><style>body{font-family:sans-serif;padding:20px;max-width:520px;margin:auto}h2{color:#2F7A66}table{width:100%;border-collapse:collapse;margin:12px 0}td,th{border-bottom:1px solid #ddd;padding:6px;text-align:left}.r{text-align:right}</style><h2>অর্ডার স্লিপ</h2><p><b>${esc(shop.name)}</b><br>${esc(addr(shop))}<br>${esc(shop.phone)}</p><p>তারিখ: ${bn(esc(o.ordered_on))}</p><table><tr><th>পণ্য</th><th>পরিমাণ</th><th>দাম</th><th>মোট</th></tr>${rows}</table><p class="r">${o.discount > 0 ? `ছাড়: ৳${bn(o.discount)}<br>` : ''}<b>সর্বমোট: ৳${bn(o.total)}</b><br>নগদ/অগ্রিম: ৳${bn(o.paid || 0)}<br><b>এই অর্ডারের বাকি: ৳${bn(o.total - (o.paid || 0))}</b></p><p>প্রতিনিধি: ${esc(by)}</p>`);
+  w.document.write(`<!doctype html><meta charset="utf-8"><title>অর্ডার স্লিপ ${o.invoice_no != null ? invNo(o.invoice_no) : ''}</title><style>body{font-family:sans-serif;padding:20px;max-width:520px;margin:auto}h2{color:#2F7A66;margin-bottom:2px}.inv{color:#888;font-size:13px;margin:0 0 10px}table{width:100%;border-collapse:collapse;margin:12px 0}td,th{border-bottom:1px solid #ddd;padding:6px;text-align:left}.r{text-align:right}</style><h2>অর্ডার স্লিপ</h2>${o.invoice_no != null ? `<p class="inv">ইনভয়েস নং: <b>${invNo(o.invoice_no)}</b></p>` : ''}<p><b>${esc(shop.name)}</b><br>${esc(addr(shop))}<br>${esc(shop.phone)}</p><p>তারিখ: ${bn(esc(o.ordered_on))}</p><table><tr><th>পণ্য</th><th>পরিমাণ</th><th>দাম</th><th>মোট</th></tr>${rows}</table><p class="r">${o.discount > 0 ? `ছাড়: ৳${bn(o.discount)}<br>` : ''}<b>সর্বমোট: ৳${bn(o.total)}</b><br>নগদ/অগ্রিম: ৳${bn(o.paid || 0)}<br><b>এই অর্ডারের বাকি: ৳${bn(o.total - (o.paid || 0))}</b></p><p>প্রতিনিধি: ${esc(by)}</p>`);
   w.document.close(); w.focus(); setTimeout(() => w.print(), 400);
 }
 const mapUrl = (x) => x.lat != null && x.lng != null ? `https://www.google.com/maps/search/?api=1&query=${x.lat},${x.lng}` : `https://www.google.com/maps/search/${encodeURIComponent(`${x.name} ${addr(x)}`)}`;
@@ -303,7 +325,7 @@ function Main({ user }) {
   const [pending, setPending] = useState(0), [online, setOnline] = useState(true);
   const [role, setRole] = useState('staff'), [users, setUsers] = useState([]), [det, setDet] = useState(null), [visits, setVisits] = useState([]);
   const [perm, setPerm] = useState(''), [sa, setSa] = useState([]), [pos, setPos] = useState(null), [orders, setOrders] = useState([]), [pays, setPays] = useState([]), [view, setView] = useState('list'), [lf, setLf] = useState({}), [comp, setComp] = useState([]);
-  const [proms, setProms] = useState([]), [pay, setPay] = useState(null);
+  const [proms, setProms] = useState([]), [pay, setPay] = useState(null), [targets, setTargets] = useState([]), [expenses, setExpenses] = useState([]), [brand, setBrand] = useState(null);
   const [syncing, setSyncing] = useState(false);
   const [toast, setToast] = useState(''), toastT = useRef(null);
   const notify = (msg) => { setToast(msg); clearTimeout(toastT.current); toastT.current = setTimeout(() => setToast(''), 4000); };
@@ -319,7 +341,10 @@ function Main({ user }) {
     const os = await supabase.from('orders').select('*').order('ordered_on', { ascending: false }).limit(2000), ys = await supabase.from('payments').select('*').limit(2000), od = os.data || [], yd = ys.data || [];
     const cs = await supabase.from('competitors').select('*').order('seen_on', { ascending: false }).limit(2000), cd = cs.data || [];
     const pm = await supabase.from('promises').select('*').order('promise_on'), pmd = pm.data || [];
-    setAreas(a.data); setShops(s.data); setProds(p.data); setVisits(vd); setOrders(od); setPays(yd); setComp(cd); setProms(pmd);
+    const tm = new Date().toLocaleDateString('en-CA').slice(0, 7), tg = await supabase.from('targets').select('*').eq('month', tm), tgd = tg.data || [];
+    const ex = await supabase.from('expenses').select('*').order('spent_on', { ascending: false }), exd = ex.data || [];
+    const br = await supabase.from('settings').select('*').eq('id', 1).maybeSingle();
+    setAreas(a.data); setShops(s.data); setProds(p.data); setVisits(vd); setOrders(od); setPays(yd); setComp(cd); setProms(pmd); setTargets(tgd); setExpenses(exd); setBrand(br.data || null);
     try { localStorage.setItem('fc', JSON.stringify({ a: a.data, s: s.data, p: p.data, v: vd, o: od, y: yd, c: cd, m: pmd })); } catch {}
   };
   const flush = async () => {
@@ -396,7 +421,7 @@ function Main({ user }) {
     { const u = await supabase.from('profiles').select('*').order('created_at'); setUsers(u.data || []); }
   };
   const F = {
-    shops: ['দোকান', 'shops', [['name', 'দোকানের নাম *', 'text', 1], ['owner', 'মালিকের নাম'], ['phone', 'ফোন', 'tel'], ['grade', 'গ্রেড (ভিজিটের নিয়মিততা)', 'gr'], ['division', 'ঠিকানা', 'bd'], ['district', '', 'hid'], ['upazila', '', 'hid'], ['village', '', 'hid'], ['address', 'বিস্তারিত (রাস্তা/বাড়ি/দোকান নং)'], ['lat', 'লোকেশন', 'gps'], ['lng', '', 'hid'], ['area_id', 'এলাকা', 'sel'], ['last_visit', 'সর্বশেষ ভিজিট', 'date'], ['visit_note', 'ভিজিট নোট'], ['signboard_url', 'দোকানের সাইনবোর্ডের ছবি (চেনার জন্য)', 'img']]],
+    shops: ['দোকান', 'shops', [['name', 'দোকানের নাম *', 'text', 1], ['owner', 'মালিকের নাম'], ['phone', 'ফোন', 'tel'], ['grade', 'গ্রেড (ভিজিটের নিয়মিততা)', 'gr'], ['credit_limit', 'বাকির সর্বোচ্চ সীমা (৳, ঐচ্ছিক)', 'number'], ['division', 'ঠিকানা', 'bd'], ['district', '', 'hid'], ['upazila', '', 'hid'], ['village', '', 'hid'], ['address', 'বিস্তারিত (রাস্তা/বাড়ি/দোকান নং)'], ['lat', 'লোকেশন', 'gps'], ['lng', '', 'hid'], ['area_id', 'এলাকা', 'sel'], ['last_visit', 'সর্বশেষ ভিজিট', 'date'], ['visit_note', 'ভিজিট নোট'], ['signboard_url', 'দোকানের সাইনবোর্ডের ছবি (চেনার জন্য)', 'img']]],
     products: ['পণ্য', 'products', [['name', 'পণ্যের নাম *', 'text', 1], ['brand', 'ব্র্যান্ড'], ['category', 'ক্যাটাগরি'], ['price', 'দাম (৳)', 'number'], ['cost', 'ক্রয়মূল্য (৳) — লাভ-ক্ষতির হিসাবের জন্য', 'number'], ['unit', 'একক (পিস/কার্টন)'], ['stock', 'মজুদ (ঐচ্ছিক, সংখ্যা)', 'number'], ['barcode', 'বারকোড/QR কোড (ঐচ্ছিক)', 'bc'], ['image_url', 'পণ্যের ছবি', 'img'], ['note', 'নোট']]],
     areas: ['এলাকা', 'areas', [['name', 'এলাকার নাম *', 'text', 1]]],
     visits: ['ভিজিট', 'visits', [['shop_id', '', 'hid'], ['visited_on', 'ভিজিটের তারিখ', 'date', 1], ['note', 'ভিজিটের নোট (কী আলোচনা/অর্ডার হলো)'], ['next_visit', 'পরবর্তী ভিজিটের তারিখ (ঐচ্ছিক)', 'date'], ['photo_url', 'ভিজিটের ছবি', 'img'], ['lat', 'চেক-ইন', 'chk'], ['lng', '', 'hid'], ['dist_m', '', 'hid'], ['verified', '', 'hid']]],
@@ -410,10 +435,10 @@ function Main({ user }) {
       <header className="sticky top-0 z-10 rounded-b-3xl bg-navy-grad p-4 text-white shadow-[0_2px_20px_rgba(0,0,0,.3)]">
         <div className="flex items-center justify-between gap-3">
           <div className="flex min-w-0 items-center gap-3">
-            <div className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-gold-grad text-xl shadow-md">🏪</div>
+            {brand?.brand_logo_url ? <img src={brand.brand_logo_url} alt="" className="h-12 w-12 shrink-0 rounded-xl object-cover shadow-md" /> : <div className="grid h-12 w-12 shrink-0 place-items-center rounded-xl bg-gold-grad text-2xl shadow-md">🏪</div>}
             <div className="min-w-0">
-              <h1 className="truncate text-lg font-bold leading-tight">ফিল্ড মার্কেটিং</h1>
-              <p className="truncate text-[11px] text-white/60">{user.email}</p>
+              <h1 className="truncate text-xl font-bold leading-tight">{brand?.brand_name || 'ফিল্ড মার্কেটিং'}</h1>
+              <p className="truncate text-xs text-white/60">{user.email}</p>
             </div>
           </div>
           <div className="flex shrink-0 items-center gap-2"><ThemeSwitcher /><button className="rounded-lg bg-white/10 px-2.5 py-1.5 text-xs font-semibold text-white ring-1 ring-white/20" onClick={async () => { ['fc', QK, 'fn', 'fu', 'fp', 'fpay'].forEach((k) => localStorage.removeItem(k)); await supabase.auth.signOut(); }}>লগআউট</button></div>
@@ -478,7 +503,7 @@ function Main({ user }) {
               <button className="rounded-full border border-dashed border-line px-3 py-1 text-sm text-sub" onClick={() => setModal({ k: 'areas' })}>+ এলাকা</button>
             </div>
             <h2 className="font-bold text-accent">সাম্প্রতিক দোকান</h2>
-            {[...shops].sort((a, b) => (b.last_visit || '').localeCompare(a.last_visit || '')).slice(0, 5).map((s) => <Shop key={s.id} s={s} del={del} can={admin || s.created_by === user.id} edit={(r) => setModal({ k: 'shops', row: r })} open={(r) => open('shops', r)} visit={(r) => setModal({ k: 'visits', row: { slat: r.lat, slng: r.lng, shop_id: r.id, visited_on: today } })} />)}
+            {[...shops].sort((a, b) => (b.last_visit || '').localeCompare(a.last_visit || '')).slice(0, 5).map((s) => <Shop key={s.id} s={s} due={shopDue(s.id)} del={del} can={admin || s.created_by === user.id} edit={(r) => setModal({ k: 'shops', row: r })} open={(r) => open('shops', r)} visit={(r) => setModal({ k: 'visits', row: { slat: r.lat, slng: r.lng, shop_id: r.id, visited_on: today } })} />)}
             {!shops.length && (
               <div className="space-y-2 rounded-2xl border border-dashed border-line p-4 text-center">
                 <p className="text-sm text-sub">{areas.length ? 'এখনো কোনো দোকান নেই।' : 'শুরু করতে প্রথমে একটা এলাকা, তারপর দোকান যোগ করুন।'}</p>
@@ -491,8 +516,8 @@ function Main({ user }) {
             <p className="pt-4 text-center text-xs text-sub">ভার্সন ১৭ · নতুন ডিজাইন ও পাসওয়ার্ড রিসেট</p>
           </>
         )}
-        {tab === 'rep' && <Report shops={shops} prods={prods} areas={areas} users={users} admin={admin} vlog={visits} orders={orders} pays={pays} comp={comp} me={user.id} />}
-        {tab === 'users' && <Users users={users} me={user.id} pay={pay} onPay={loadPay} onRestored={load} />}
+        {tab === 'rep' && <Report shops={shops} prods={prods} areas={areas} users={users} admin={admin} vlog={visits} orders={orders} pays={pays} comp={comp} me={user.id} targets={targets} expenses={expenses} onExpense={load} />}
+        {tab === 'users' && <Users users={users} me={user.id} pay={pay} onPay={loadPay} onRestored={load} brand={brand} onBrand={load} />}
         {tab === 'shops' && (<><details className="rounded-xl border border-line bg-surface p-3" open={!!lf.division}>
             <summary className="cursor-pointer text-sm font-semibold text-accent">📍 বিভাগ / জেলা / উপজেলা অনুযায়ী ফিল্টার{lf.division ? ` (${[lf.division, lf.district, lf.upazila].filter(Boolean).join(' › ')})` : ''}</summary>
             <div className="mt-2 space-y-2">
@@ -501,13 +526,13 @@ function Main({ user }) {
               <select className={inp} disabled={!dsf} value={lf.upazila || ''} onChange={(e) => setLf({ ...lf, upazila: e.target.value })}><option value="">সব উপজেলা</option>{UPA.filter((x) => x[1] === dsf?.[0]).map((x) => <option key={x[0]} value={x[2]}>{x[2]}</option>)}</select>
               {lf.division && <button className="text-sm text-danger" onClick={() => setLf({})}>✖ ফিল্টার মুছুন</button>}
             </div>
-          </details><button className="w-full rounded-xl bg-accent-soft p-2.5 text-sm font-semibold text-accent" onClick={() => pos ? setPos(null) : navigator.geolocation.getCurrentPosition((g) => setPos({ lat: g.coords.latitude, lng: g.coords.longitude }), () => alert('লোকেশনের অনুমতি দিন ও GPS চালু করুন'), { enableHighAccuracy: true, timeout: 15000 })}>{pos ? '✖ কাছের দোকান বন্ধ করুন' : '📍 কাছের দোকান আগে দেখান'}</button><button className="w-full rounded-xl bg-accent-soft p-2.5 text-sm font-semibold text-accent" onClick={() => setView(view === 'map' ? 'list' : 'map')}>{view === 'map' ? '📋 তালিকায় দেখুন' : '🗺️ ম্যাপে দেখুন'}</button>{view === 'map' && <MapView shops={fs} open={(x) => open('shops', x)} pos={pos} />}{(view === 'list' ? fsn : []).map((s) => <Shop key={s.id} s={s} del={del} can={admin || s.created_by === user.id} edit={(r) => setModal({ k: 'shops', row: r })} open={(r) => open('shops', r)} visit={(r) => setModal({ k: 'visits', row: { slat: r.lat, slng: r.lng, shop_id: r.id, visited_on: today } })} />)}{!fs.length && <p className="p-6 text-center text-sub">কোনো দোকান পাওয়া যায়নি।</p>}</>)}
+          </details><button className="w-full rounded-xl bg-accent-soft p-2.5 text-sm font-semibold text-accent" onClick={() => pos ? setPos(null) : navigator.geolocation.getCurrentPosition((g) => setPos({ lat: g.coords.latitude, lng: g.coords.longitude }), () => alert('লোকেশনের অনুমতি দিন ও GPS চালু করুন'), { enableHighAccuracy: true, timeout: 15000 })}>{pos ? '✖ কাছের দোকান বন্ধ করুন' : '📍 কাছের দোকান আগে দেখান'}</button><button className="w-full rounded-xl bg-accent-soft p-2.5 text-sm font-semibold text-accent" onClick={() => setView(view === 'map' ? 'list' : 'map')}>{view === 'map' ? '📋 তালিকায় দেখুন' : '🗺️ ম্যাপে দেখুন'}</button><button className="w-full rounded-xl bg-accent-soft p-2.5 text-sm font-semibold text-accent" onClick={() => setModal({ k: 'bulkwa' })}>📤 বাল্ক ক্যাটালগ পাঠান</button>{view === 'map' && <MapView shops={fs} open={(x) => open('shops', x)} pos={pos} />}{(view === 'list' ? fsn : []).map((s) => <Shop key={s.id} s={s} due={shopDue(s.id)} del={del} can={admin || s.created_by === user.id} edit={(r) => setModal({ k: 'shops', row: r })} open={(r) => open('shops', r)} visit={(r) => setModal({ k: 'visits', row: { slat: r.lat, slng: r.lng, shop_id: r.id, visited_on: today } })} />)}{!fs.length && <p className="p-6 text-center text-sub">কোনো দোকান পাওয়া যায়নি।</p>}</>)}
         {tab === 'prods' && (
           <div className="grid gap-3 sm:grid-cols-2">
             {fp.map((p) => (
               <div key={p.id} onClick={() => open('products', p)} className="cursor-pointer rounded-2xl border-l-4 border-warn bg-surface p-4 shadow-sm">{p.image_url && <img src={p.image_url} alt="" className="mb-2 h-32 w-full rounded-xl object-cover" />}
-                <div className="flex justify-between"><b>{p.name}</b><span className="font-bold text-danger">{p.price != null ? `৳${p.price}` : ''}</span></div>
-                <p className="text-sm text-sub">{[p.brand, p.category, p.unit].filter(Boolean).join(', ')}</p>
+                <div className="flex items-start justify-between gap-2"><b className="min-w-0 truncate text-base">{p.name}</b><span className="shrink-0 font-bold text-danger">{p.price != null ? `৳${p.price}` : ''}</span></div>
+                <p className="truncate text-sm text-sub">{[p.brand, p.category, p.unit].filter(Boolean).join(', ')}</p>
                 {p.cost != null && p.price != null && <p className={`text-xs font-semibold ${p.price - p.cost < 0 ? 'text-danger' : 'text-accent'}`}>ক্রয় ৳{p.cost} · {p.price - p.cost < 0 ? 'ক্ষতি' : 'লাভ'} ৳{Math.abs(r2(p.price - p.cost))}/একক</p>}
                 {p.stock != null && <p className={`text-xs font-semibold ${p.stock <= 10 ? 'text-danger' : 'text-accent'}`}>স্টক: {p.stock}{p.stock <= 10 ? ' (কম)' : ''}</p>}
                 {p.note && <p className="mt-1 text-sm">{p.note}</p>}
@@ -519,10 +544,10 @@ function Main({ user }) {
         )}
       </main>
       {(tab === 'shops' || (tab === 'prods' && admin)) && <button className={btn + ' fixed bottom-24 right-5 z-20 !rounded-full !px-5 !py-4 text-lg'} onClick={() => setModal({ k: tab === 'shops' ? 'shops' : 'products' })}>+</button>}
-      <nav className="fixed inset-x-0 bottom-0 z-20 mx-auto flex max-w-3xl justify-around rounded-t-3xl bg-surface p-2 border-t border-line shadow-[0_-2px_12px_rgba(0,0,0,.05)]">
+      <nav className="fixed inset-x-0 bottom-0 z-20 mx-auto flex max-w-3xl justify-around gap-1 rounded-t-3xl border-t border-line bg-surface p-2 shadow-[0_-2px_12px_rgba(0,0,0,.05)]">
         {nav.map(([k, l, i]) => (
-          <button key={k} onClick={() => { setTab(k); setQ(''); }} className={`flex-1 rounded-2xl py-2 text-sm transition ${tab === k ? 'bg-accent-grad font-bold text-on-accent shadow-md' : 'text-sub'}`}>
-            <div className="text-xl">{i}</div>{l}
+          <button key={k} onClick={() => { setTab(k); setQ(''); }} className={`flex min-w-0 flex-1 flex-col items-center gap-0.5 rounded-2xl py-2.5 transition ${tab === k ? 'bg-accent-grad font-bold text-on-accent shadow-md' : 'text-sub'}`}>
+            <div className="text-2xl leading-none">{i}</div><span className="w-full truncate px-0.5 text-center text-xs">{l}</span>
           </button>
         ))}
       </nav>
@@ -531,20 +556,23 @@ function Main({ user }) {
       {modal?.k === 'route' && <RouteModal shops={shops} due={due.filter((x) => x.d <= today && (admin || x.mine === user.id))} onClose={() => setModal(null)} onOpen={(sh) => { setModal(null); open('shops', sh); }} />}
       {modal?.k === 'import' && <ImportModal areas={areas} shops={shops} onClose={() => setModal(null)} onSaved={load} />}
       {modal?.k === 'calendar' && <CalendarModal visits={visits} pays={pays} proms={proms} shops={shops} onOpen={(id) => { setModal(null); const sh = shops.find((x) => x.id === id); if (sh) open('shops', sh); }} onClose={() => setModal(null)} />}
-      {modal?.k === 'order' && <OrderModal shop={modal.row.shop_id} prods={prods} orders={orders} prefill={modal.row.prefill} onClose={() => setModal(null)} onSaved={load} onQueued={() => setPending(getQ().length)} />}
-      {modal && !['order', 'import', 'dups', 'route', 'calendar'].includes(modal.k) && <Modal cfg={F[modal.k]} init={modal.row} areas={areas} shops={shops} onClose={() => setModal(null)} onSaved={load} onQueued={() => setPending(getQ().length)} />}
+      {modal?.k === 'order' && <OrderModal shop={modal.row.shop_id} shops={shops} pays={pays} prods={prods} orders={orders} prefill={modal.row.prefill} onClose={() => setModal(null)} onSaved={load} onQueued={() => setPending(getQ().length)} />}
+      {modal?.k === 'bulkwa' && <BulkWaModal shops={fs} areas={areas} prods={prods} onClose={() => setModal(null)} />}
+      {modal && !['order', 'import', 'dups', 'route', 'calendar', 'bulkwa'].includes(modal.k) && <Modal cfg={F[modal.k]} init={modal.row} areas={areas} shops={shops} onClose={() => setModal(null)} onSaved={load} onQueued={() => setPending(getQ().length)} />}
     </div>
   );
 }
 
-function Shop({ s, del, edit, open, can, visit }) {
+function Shop({ s, del, edit, open, can, visit, due }) {
+  const overLimit = s.credit_limit != null && due != null && due > Number(s.credit_limit);
   return (
     <div className="rounded-2xl border border-line bg-surface p-4 shadow-sm">
       <div className="flex items-start justify-between">
-        <div className="flex min-w-0 gap-2">{s.signboard_url && <img src={s.signboard_url} alt="" className="h-12 w-12 shrink-0 rounded-lg object-cover" />}<div className="min-w-0"><b className="cursor-pointer" onClick={() => open(s)}>{s.name}</b><p className="text-sm text-sub">{s.owner}</p>{addr(s) && <p className="text-sm text-sub">📍 {addr(s)}</p>}</div></div>
+        <div className="flex min-w-0 gap-2">{s.signboard_url && <img src={s.signboard_url} alt="" className="h-12 w-12 shrink-0 rounded-lg object-cover" />}<div className="min-w-0"><b className="block cursor-pointer truncate text-base" onClick={() => open(s)}>{s.name}</b><p className="truncate text-sm text-sub">{s.owner}</p>{addr(s) && <p className="truncate text-sm text-sub">📍 {addr(s)}</p>}</div></div>
         <span className="flex shrink-0 flex-col items-end gap-1">{s.areas?.name && <span className="rounded-full bg-warn-soft px-3 py-1 text-xs font-semibold text-warn">{s.areas.name}</span>}{s.grade && <span className="rounded-full bg-accent-soft px-3 py-1 text-xs font-semibold text-accent">গ্রেড {s.grade}</span>}</span>
       </div>
       {s.dist != null && <p className="mt-1 text-xs font-semibold text-accent">📍 {s.dist < 1 ? `${Math.round(s.dist * 1000)} মিটার` : `${s.dist.toFixed(1)} কিমি`} দূরে</p>}
+      {overLimit && <p className="mt-1 rounded-lg bg-danger-soft px-2 py-1 text-xs font-semibold text-danger">⚠️ ক্রেডিট লিমিট (৳{s.credit_limit}) ছাড়িয়ে বাকি ৳{r2(due)}</p>}
       {s.visit_note && <p className="mt-2 text-sm">{s.visit_note}{s.last_visit ? ` (${s.last_visit})` : ''}</p>}
       <div className="mt-3 flex gap-2 text-sm">
         {s.phone && <a className="rounded-lg bg-accent-grad px-3 py-1.5 text-on-accent" href={`tel:${s.phone}`}>📞 কল</a>}
@@ -629,7 +657,168 @@ function Bars({ title, data }) {
   );
 }
 
-function Report({ shops, prods, areas, users, admin, vlog, orders, pays, comp, me }) {
+function AgingCard({ shops, orders, pays }) {
+  const { tot, byShop } = useMemo(() => agingOf(shops, orders, pays), [shops, orders, pays]);
+  const total = tot.d7 + tot.d15 + tot.d30 + tot.d30p;
+  const buckets = [['d7', '০–৭ দিন', 'text-accent', 'bg-accent-soft', 'bg-accent'], ['d15', '৮–১৫ দিন', 'text-warn', 'bg-warn-soft', 'bg-warn'], ['d30', '১৬–৩০ দিন', 'text-orange-600', 'bg-orange-100', 'bg-orange-500'], ['d30p', '৩০+ দিন', 'text-danger', 'bg-danger-soft', 'bg-danger']];
+  const worst = Object.entries(byShop).filter(([, b]) => b.d30p > 0).map(([id, b]) => [id, b.d30p]).sort((a, b) => b[1] - a[1]).slice(0, 8);
+  const nmOf = (id) => shops.find((s) => s.id === id)?.name || 'অজানা';
+  return (
+    <div className="rounded-2xl border border-line bg-surface p-4 shadow-sm">
+      <h3 className="font-bold text-accent">⏳ বাকির এজিং রিপোর্ট</h3>
+      <p className="text-xs text-sub">মোট বাকি ৳{r2(total)} — কত দিন ধরে বকেয়া আছে তা অনুযায়ী ভাগ করা হলো</p>
+      <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-4">
+        {buckets.map(([k, label, text, soft]) => (
+          <div key={k} className={`rounded-xl p-3 text-center ${soft}`}>
+            <p className={`text-lg font-bold ${text}`}>৳{r2(tot[k])}</p>
+            <p className="text-xs">{label}</p>
+          </div>
+        ))}
+      </div>
+      {total > 0 && (
+        <div className="mt-3 flex h-3 overflow-hidden rounded-full bg-alt">
+          {buckets.map(([k, , , , bar]) => tot[k] > 0 ? <div key={k} className={bar} style={{ width: `${(tot[k] / total) * 100}%` }} /> : null)}
+        </div>
+      )}
+      {worst.length > 0 && (
+        <div className="mt-3">
+          <h4 className="text-sm font-bold text-danger">🚨 সবচেয়ে বেশিদিন (৩০+) ধরে বাকি</h4>
+          <ul className="mt-1 list-disc pl-5 text-sm">{worst.map(([id, amt]) => <li key={id}>{nmOf(id)} — ৳{r2(amt)}</li>)}</ul>
+        </div>
+      )}
+      {!total && <p className="mt-2 text-sm text-sub">এখন কোনো বাকি নেই। 🎉</p>}
+    </div>
+  );
+}
+
+function CommissionCard({ users, orders, targets, expenses = [], me, admin }) {
+  const m = new Date().toLocaleDateString('en-CA').slice(0, 7);
+  const nm = (id) => { const u = users.find((x) => x.id === id); return u ? (u.name || u.email) : 'অজানা'; };
+  const rows = (admin ? users : users.filter((u) => u.id === me)).map((u) => {
+    const sales = orders.filter((o) => o.user_id === u.id && o.ordered_on.startsWith(m)).reduce((a, o) => a + Number(o.total), 0);
+    const t = targets.find((x) => x.user_id === u.id) || {};
+    const hit = t.sales && sales >= Number(t.sales);
+    const commission = r2(sales * (Number(t.commission_rate) || 0) / 100 + (hit ? Number(t.bonus) || 0 : 0));
+    const expense = r2(expenses.filter((x) => x.user_id === u.id && x.spent_on.startsWith(m)).reduce((a, x) => a + Number(x.amount), 0));
+    return { id: u.id, name: nm(u.id), sales, rate: Number(t.commission_rate) || 0, bonus: hit ? Number(t.bonus) || 0 : 0, commission, expense, net: r2(commission - expense), hasRate: t.commission_rate != null };
+  }).filter((r) => r.hasRate || r.sales > 0 || r.expense > 0).sort((a, b) => b.net - a.net);
+  const totalPayable = r2(rows.reduce((a, r) => a + r.commission, 0)), totalExpense = r2(rows.reduce((a, r) => a + r.expense, 0));
+  if (!rows.length) return null;
+  return (
+    <div className="rounded-2xl border border-line bg-surface p-4 shadow-sm">
+      <div className="flex items-center justify-between"><h3 className="font-bold text-accent">💵 কমিশন ও খরচ — {m}</h3>{admin && <span className="text-right text-xs text-sub">কমিশন ৳{totalPayable}<br />খরচ ৳{totalExpense}</span>}</div>
+      <div className="mt-2 space-y-2">
+        {rows.map((r) => (
+          <div key={r.id} className="flex items-center justify-between rounded-xl bg-alt p-3 text-sm">
+            <span className="min-w-0 truncate pr-2">{r.name}<span className="block text-xs text-sub">বিক্রি ৳{r.sales} · কমিশন ৳{r.commission}{r.expense ? ` · খরচ ৳${r.expense}` : ''}</span></span>
+            <b className={`shrink-0 ${r.net < 0 ? 'text-danger' : 'text-accent'}`}>নিট ৳{r.net}</b>
+          </div>
+        ))}
+      </div>
+      {!admin && <p className="mt-2 text-xs text-sub">কমিশনের হার ও বোনাস মালিক/অ্যাডমিন সেট করেন ("আমি" ট্যাবে — এখনো সেট না থাকলে ০ দেখাবে)। নিট = কমিশন − খরচ।</p>}
+    </div>
+  );
+}
+
+function ExpenseLog({ expenses, me, onChange }) {
+  const m = new Date().toLocaleDateString('en-CA').slice(0, 7);
+  const [date, setDate] = useState(new Date().toLocaleDateString('en-CA')), [cat, setCat] = useState('যাতায়াত'), [amt, setAmt] = useState(''), [note, setNote] = useState(''), [msg, setMsg] = useState(''), [busy, setBusy] = useState(false);
+  const mine = expenses.filter((x) => x.user_id === me && x.spent_on.startsWith(m)).sort((a, b) => b.spent_on.localeCompare(a.spent_on));
+  const total = r2(mine.reduce((a, x) => a + Number(x.amount), 0));
+  const add = async () => {
+    if (!Number(amt) || Number(amt) <= 0) return setMsg('সঠিক পরিমাণ দিন');
+    setBusy(true);
+    const { error } = await supabase.from('expenses').insert({ user_id: me, spent_on: date, category: cat, amount: Number(amt), note: note || null });
+    setBusy(false);
+    if (error) return setMsg(NET.test(error.message) ? 'সেভ করতে ইন্টারনেট দরকার' : error.message);
+    setAmt(''); setNote(''); setMsg(''); onChange();
+  };
+  const del = async (id) => { if (!confirm('এই খরচ মুছে দেবেন?')) return; await supabase.from('expenses').delete().eq('id', id); onChange(); };
+  return (
+    <div className="space-y-2 rounded-2xl border border-line bg-surface p-4 shadow-sm">
+      <div className="flex items-center justify-between"><h3 className="font-bold text-accent">🧾 যাতায়াত/জ্বালানি খরচ</h3><b className="text-accent">এই মাসে ৳{total}</b></div>
+      <div className="flex gap-2">
+        <input className={inp} type="date" value={date} onChange={(e) => setDate(e.target.value)} />
+        <select className={inp + ' !w-28 shrink-0'} value={cat} onChange={(e) => setCat(e.target.value)}>{['যাতায়াত', 'জ্বালানি', 'খাবার', 'অন্যান্য'].map((c) => <option key={c} value={c}>{c}</option>)}</select>
+      </div>
+      <div className="flex gap-2">
+        <input className={inp} type="number" placeholder="পরিমাণ ৳" value={amt} onChange={(e) => setAmt(e.target.value)} />
+        <input className={inp} placeholder="নোট (ঐচ্ছিক)" value={note} onChange={(e) => setNote(e.target.value)} />
+      </div>
+      {msg && <p className="text-sm text-danger">{msg}</p>}
+      <button className={btn + ' w-full'} onClick={add} disabled={busy}>খরচ যোগ করুন</button>
+      {mine.length > 0 && (
+        <div className="max-h-48 space-y-1 overflow-auto">
+          {mine.map((x) => (
+            <div key={x.id} className="flex items-center justify-between rounded-lg bg-alt p-2 text-sm">
+              <span className="min-w-0 truncate">{x.spent_on} · {x.category}{x.note ? ` — ${x.note}` : ''}</span>
+              <span className="flex shrink-0 items-center gap-2"><b>৳{x.amount}</b><button type="button" className="text-danger" onClick={() => del(x.id)}>✕</button></span>
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function TrendChart({ title, data }) {
+  const w = 320, h = 140, padL = 8, padR = 8, padT = 20, padB = 20;
+  const max = Math.max(1, ...data.map((d) => d[1]));
+  const innerW = w - padL - padR, innerH = h - padT - padB;
+  const step = data.length > 1 ? innerW / (data.length - 1) : 0;
+  const pts = data.map((d, i) => [padL + i * step, padT + innerH - (d[1] / max) * innerH]);
+  const path = pts.map((p, i) => `${i === 0 ? 'M' : 'L'}${p[0].toFixed(1)},${p[1].toFixed(1)}`).join(' ');
+  const area = pts.length ? `${path} L${pts[pts.length - 1][0].toFixed(1)},${padT + innerH} L${pts[0][0].toFixed(1)},${padT + innerH} Z` : '';
+  return (
+    <div className="rounded-2xl border border-line bg-surface p-4 shadow-sm">
+      <h3 className="mb-1 font-bold text-accent">{title}</h3>
+      {data.some((d) => d[1] > 0) ? (
+        <svg viewBox={`0 0 ${w} ${h}`} className="w-full" style={{ height: 150 }}>
+          <path d={area} fill="var(--accent-soft)" />
+          <path d={path} fill="none" stroke="var(--accent)" strokeWidth="2.5" />
+          {pts.map((p, i) => (
+            <g key={i}>
+              <circle cx={p[0]} cy={p[1]} r="3.5" fill="var(--accent)" />
+              <text x={p[0]} y={Math.max(10, p[1] - 8)} fontSize="9" textAnchor="middle" fill="var(--text-primary)">{data[i][1]}</text>
+              <text x={p[0]} y={h - 4} fontSize="9" textAnchor="middle" fill="var(--text-secondary)">{data[i][0]}</text>
+            </g>
+          ))}
+        </svg>
+      ) : <p className="text-sm text-sub">এখনো পর্যাপ্ত বিক্রি নেই।</p>}
+    </div>
+  );
+}
+
+function AnalyticsCard({ orders, prods, shops }) {
+  const trend = useMemo(() => {
+    const ms = [...Array(6)].map((_, i) => { const d = new Date(); d.setDate(1); d.setMonth(d.getMonth() - (5 - i)); return d.toLocaleDateString('en-CA').slice(0, 7); });
+    return ms.map((mo) => [mo.slice(5), r2(orders.filter((o) => o.ordered_on.startsWith(mo)).reduce((a, o) => a + Number(o.total), 0))]);
+  }, [orders]);
+  const { topProdRev, topProdQty, topShopRev } = useMemo(() => {
+    const m = new Date().toLocaleDateString('en-CA').slice(0, 7);
+    const mOrders = orders.filter((o) => o.ordered_on.startsWith(m));
+    const byProdRev = {}, byProdQty = {}, byShopRev = {};
+    mOrders.forEach((o) => {
+      byShopRev[o.shop_id] = (byShopRev[o.shop_id] || 0) + Number(o.total);
+      (o.items || []).forEach((i) => { byProdRev[i.name] = (byProdRev[i.name] || 0) + Number(i.qty) * Number(i.price); byProdQty[i.name] = (byProdQty[i.name] || 0) + Number(i.qty); });
+    });
+    return {
+      topProdRev: Object.entries(byProdRev).map(([n, v]) => [n, r2(v)]).sort((a, b) => b[1] - a[1]).slice(0, 6),
+      topProdQty: Object.entries(byProdQty).sort((a, b) => b[1] - a[1]).slice(0, 6),
+      topShopRev: Object.entries(byShopRev).map(([id, v]) => [shops.find((x) => x.id === id)?.name || 'অজানা', r2(v)]).sort((a, b) => b[1] - a[1]).slice(0, 6),
+    };
+  }, [orders, shops]);
+  return (
+    <>
+      <TrendChart title="📈 গত ৬ মাসের বিক্রির ট্রেন্ড (৳)" data={trend} />
+      {topProdRev.length > 0 && <Bars title="এই মাসের টপ পণ্য (বিক্রি ৳)" data={topProdRev} />}
+      {topProdQty.length > 0 && <Bars title="এই মাসের টপ পণ্য (পরিমাণ)" data={topProdQty} />}
+      {topShopRev.length > 0 && <Bars title="এই মাসের টপ দোকান (বিক্রি ৳)" data={topShopRev} />}
+    </>
+  );
+}
+
+function Report({ shops, prods, areas, users, admin, vlog, orders, pays, comp, me, targets = [], expenses = [], onExpense }) {
   const nm = (id) => { const u = users.find((x) => x.id === id); return u ? (u.name || u.email) : 'অজানা'; };
   const compCount = Object.entries(comp.reduce((m, c) => { const b = String(c.brand || '').trim(); if (b) m[b] = (m[b] || 0) + 1; return m; }, {})).sort((a, b) => b[1] - a[1]);
   const byDist = Object.entries(shops.reduce((m, x) => { if (x.district) m[x.district] = (m[x.district] || 0) + 1; return m; }, {})).sort((a, b) => b[1] - a[1]);
@@ -681,12 +870,16 @@ function Report({ shops, prods, areas, users, admin, vlog, orders, pays, comp, m
     <div className="space-y-3">
       <h2 className="font-bold text-accent">এই মাসের সারাংশ</h2>
       <MyTarget vlog={vlog} orders={orders} me={me} />
+      <ExpenseLog expenses={expenses} me={me} onChange={onExpense} />
+      <CommissionCard users={users} orders={orders} targets={targets} expenses={expenses} me={me} admin={admin} />
       <div className="grid grid-cols-2 gap-3 text-center">
         <div className="rounded-2xl border border-line bg-accent-soft p-3"><p className="text-xl font-bold text-accent">৳{monthSales}</p><p className="text-xs">এই মাসের বিক্রি</p></div>
         <div className="rounded-2xl border border-line bg-danger-soft p-3"><p className="text-xl font-bold text-danger">৳{totalDue}</p><p className="text-xs">মোট বাকি</p></div>
       </div>
       <ProfitCard orders={orders} prods={prods} shops={shops} />
+      <AgingCard shops={shops} orders={orders} pays={pays} />
       <h2 className="pt-2 font-bold text-accent">বিশ্লেষণ</h2>
+      <AnalyticsCard orders={orders} prods={prods} shops={shops} />
       <Bars title="সবচেয়ে বেশি বাকি (৳)" data={topDue} />
       <Bars title="এলাকা অনুযায়ী দোকান" data={byArea} />
       <Bars title="জেলা অনুযায়ী দোকান" data={byDist} />
@@ -828,6 +1021,7 @@ function Detail({ det, shops, prods, areas, admin, canShop, back, edit, del, ope
           return (
             <div className="space-y-2">
               <div className="flex items-center justify-between"><h2 className="font-bold text-accent">অর্ডার ও বাকি</h2><b className={due > 0 ? 'text-danger' : 'text-accent'}>বাকি ৳{r2(due)}</b></div>
+              {row.credit_limit != null && <p className={`text-xs ${due > Number(row.credit_limit) ? 'font-semibold text-danger' : 'text-sub'}`}>ক্রেডিট লিমিট ৳{row.credit_limit}{due > Number(row.credit_limit) ? ' — ⚠️ লিমিট ছাড়িয়ে গেছে' : ''}</p>}
               {anyCost && <p className="text-xs text-sub">মোট বিক্রি ৳{r2(sold)} · আনুমানিক {pf < 0 ? 'ক্ষতি' : 'লাভ'} <b className={pf < 0 ? 'text-danger' : 'text-accent'}>৳{Math.abs(r2(pf))}</b></p>}
               <div className="flex gap-2"><button className={btn + ' !py-1.5 text-sm'} onClick={() => addOrder(row)}>+ অর্ডার</button><button className="rounded-xl bg-accent-soft px-3 py-1.5 text-sm font-semibold text-accent" onClick={() => addPay(row)}>+ আদায়</button><button className="rounded-xl bg-accent-soft px-3 py-1.5 text-sm font-semibold text-accent" onClick={() => printLedger(row, os, ps, nm(me), pay, nextP)}>📄 লেজার PDF</button></div>
               {row.phone && <div className="flex flex-wrap gap-2 text-xs"><a className="rounded-lg bg-accent-soft px-3 py-1.5 font-semibold text-accent" target="_blank" rel="noreferrer" href={waTo(row, catalogText(row, prods))}>📤 ক্যাটালগ পাঠান</a>{due > 0 && <><a className="rounded-lg bg-danger-soft px-3 py-1.5 font-semibold text-danger" target="_blank" rel="noreferrer" href={waTo(row, dueText(row, due, pay, nextP))}>💰 বাকির অনুরোধ (WhatsApp)</a><a className="rounded-lg bg-danger-soft px-3 py-1.5 font-semibold text-danger" href={smsTo(row, dueText(row, due, pay, nextP))}>✉️ SMS</a></>}</div>}
@@ -845,7 +1039,7 @@ function Detail({ det, shops, prods, areas, admin, canShop, back, edit, del, ope
               </div>
               {os.map((o) => (
                 <div key={o.id} className={card}>
-                  <div className="flex justify-between"><b>{o.ordered_on} · ৳{o.total}</b><span className="text-sub">{nm(o.user_id)}</span></div>
+                  <div className="flex justify-between"><b>{o.invoice_no != null ? `${invNo(o.invoice_no)} · ` : ''}{o.ordered_on} · ৳{o.total}</b><span className="text-sub">{nm(o.user_id)}</span></div>
                   <p className="text-xs text-sub">{(o.items || []).map((i) => `${i.name}×${i.qty}`).join(', ')}</p>
                   {o.discount > 0 && <p className="text-xs">ছাড়: ৳{o.discount}</p>}
                   {(() => { const g = orderProfit(o, prods); return g.rev > 0 ? <p className={`text-xs font-semibold ${g.profit < 0 ? 'text-danger' : 'text-accent'}`}>{g.profit < 0 ? 'ক্ষতি' : 'লাভ'} ৳{Math.abs(r2(g.profit))}{g.miss ? ' (আংশিক)' : ''}</p> : null; })()}
@@ -1004,11 +1198,41 @@ function RestoreModal({ me, onClose, onSaved }) {
   );
 }
 
-function Users({ users, me, pay, onPay, onRestored }) {
+function BrandSettings({ brand, onSaved }) {
+  const [name, setName] = useState(''), [logo, setLogo] = useState(''), [busy, setBusy] = useState(false), [msg, setMsg] = useState('');
+  useEffect(() => { setName(brand?.brand_name || ''); setLogo(brand?.brand_logo_url || ''); }, [brand]);
+  const onFile = async (e) => {
+    const f = e.target.files?.[0]; if (!f) return;
+    setBusy(true); const url = await up(f, 'shop-photos'); setBusy(false);
+    if (url) setLogo(url); else setMsg('ছবি আপলোড ব্যর্থ হয়েছে');
+  };
+  const save = async () => {
+    setBusy(true);
+    const { error } = await supabase.from('settings').upsert({ id: 1, brand_name: name || null, brand_logo_url: logo || null }, { onConflict: 'id' });
+    setBusy(false);
+    setMsg(error ? (NET.test(error.message) ? 'সেভ করতে ইন্টারনেট দরকার' : error.message) : '✅ সেভ হয়েছে — পেজ রিফ্রেশ করলে সবাই নতুন নাম/লোগো দেখবে');
+    if (!error) onSaved();
+  };
+  return (
+    <div className="space-y-2 rounded-2xl border border-line bg-surface p-4 shadow-sm">
+      <h3 className="font-bold text-accent">🏷️ ব্র্যান্ডিং (হোয়াইট-লেবেল)</h3>
+      <p className="text-xs text-sub">এই অ্যাপকে নিজের কোম্পানির নামে/লোগোতে সাজাতে চাইলে এখানে বসান — হেডারে সবার জন্য এই নাম/লোগো দেখাবে।</p>
+      <div className="flex items-center gap-3">
+        {logo ? <img src={logo} alt="" className="h-14 w-14 rounded-xl object-cover" /> : <div className="grid h-14 w-14 place-items-center rounded-xl bg-gold-grad text-2xl">🏪</div>}
+        <label className="cursor-pointer rounded-xl bg-accent-soft px-3 py-2 text-sm font-semibold text-accent">{busy ? 'আপলোড হচ্ছে...' : 'লোগো বদলান'}<input type="file" accept="image/*" className="hidden" onChange={onFile} disabled={busy} /></label>
+      </div>
+      <input className={inp} placeholder="কোম্পানি/অ্যাপের নাম (খালি রাখলে ডিফল্ট থাকবে)" value={name} onChange={(e) => setName(e.target.value)} />
+      {msg && <p className="text-sm">{msg}</p>}
+      <button className={btn + ' w-full'} onClick={save} disabled={busy}>সেভ করুন</button>
+    </div>
+  );
+}
+
+function Users({ users, me, pay, onPay, onRestored, brand, onBrand }) {
   const [act, setAct] = useState(false), [rest, setRest] = useState(false);
   const all = async (t) => { let r = [], i = 0; for (;;) { const { data } = await supabase.from(t).select('*').range(i, i + 999); r = r.concat(data || []); if ((data || []).length < 1000) break; i += 1000; } return r; };
   const backup = async () => {
-    const out = {}; for (const t of ['areas', 'products', 'shops', 'visits', 'orders', 'payments', 'competitors', 'promises', 'user_settings', 'targets']) out[t] = await all(t);
+    const out = {}; for (const t of ['areas', 'products', 'shops', 'visits', 'orders', 'payments', 'competitors', 'promises', 'user_settings', 'targets', 'expenses']) out[t] = await all(t);
     const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify(out, null, 1)], { type: 'application/json' })); a.download = `backup-${new Date().toLocaleDateString('en-CA')}.json`; a.click();
   };
   const mine = users.find((u) => u.id === me) || {};
@@ -1021,6 +1245,7 @@ function Users({ users, me, pay, onPay, onRestored }) {
       </div>
       <AppLockSettings uid={me} email={mine.email} />
       <PayInfo me={me} pay={pay} onSaved={onPay} />
+      <BrandSettings brand={brand} onSaved={onBrand} />
       <div className="space-y-2 rounded-2xl border border-line bg-surface p-4 shadow-sm">
         <h3 className="font-bold text-accent">🗂️ ডেটা ব্যবস্থাপনা</h3>
         <button className={btn + ' w-full'} onClick={backup}>💾 আমার সব ডেটার ব্যাকআপ নামান (JSON)</button>
@@ -1033,14 +1258,17 @@ function Users({ users, me, pay, onPay, onRestored }) {
   );
 }
 
-function OrderModal({ shop, prods, orders, prefill, onClose, onSaved, onQueued }) {
+function OrderModal({ shop, shops = [], pays = [], prods, orders, prefill, onClose, onSaved, onQueued }) {
   const toRows = (items) => (items || []).map((i) => { const p = prods.find((x) => x.id === i.pid) || prods.find((x) => x.name === i.name); return p ? { pid: p.id, qty: Number(i.qty) || 1 } : null; }).filter(Boolean);
   const last = orders.find((o) => o.shop_id === shop);
+  const shopRow = shops.find((s) => s.id === shop);
   const [rows, setRows] = useState(toRows(prefill)), [paid, setPaid] = useState(''), [note, setNote] = useState(''), [err, setErr] = useState(''), [disc, setDisc] = useState(''), [q, setQ] = useState(''), [scan, setScan] = useState(false), [smsg, setSmsg] = useState(''), [busy, setBusy] = useState(false);
   const add = (pid) => setRows((rs) => (rs.some((r) => r.pid === pid) ? rs.map((r) => (r.pid === pid ? { ...r, qty: Number(r.qty) + 1 } : r)) : [...rs, { pid, qty: 1 }]));
   const setQty = (pid, val) => setRows((rs) => rs.map((r) => (r.pid === pid ? { ...r, qty: val } : r)));
   const items = rows.map((r) => { const p = prods.find((x) => x.id === r.pid); return { name: p.name, qty: Number(r.qty) || 1, price: Number(p.price) || 0, pid: p.id, ...(p.cost != null ? { cost: Number(p.cost) } : {}) }; });
   const sub = items.reduce((a, i) => a + i.qty * i.price, 0), total = Math.max(0, sub - (Number(disc) || 0));
+  const curDue = dueOfShop(shop, orders, pays), projDue = r2(curDue + total - (Number(paid) || 0));
+  const overLimit = shopRow?.credit_limit != null && projDue > Number(shopRow.credit_limit);
   const hits = q.trim() ? prods.filter((p) => `${p.name} ${p.brand || ''} ${p.category || ''} ${p.barcode || ''}`.toLowerCase().includes(q.trim().toLowerCase())).slice(0, 8) : [];
   const freq = (() => { const m = {}; orders.forEach((o) => (o.items || []).forEach((i) => { const k = i.pid || i.name; m[k] = (m[k] || 0) + Number(i.qty || 1); })); return Object.entries(m).sort((a, b) => b[1] - a[1]).map(([k]) => prods.find((p) => p.id === k || p.name === k)).filter(Boolean).slice(0, 8); })();
   const onCode = (code) => {
@@ -1051,6 +1279,7 @@ function OrderModal({ shop, prods, orders, prefill, onClose, onSaved, onQueued }
     e.preventDefault();
     if (busy) return;
     if (!items.length) return setErr('অন্তত একটি পণ্য যোগ করুন');
+    if (overLimit && !confirm(`এই অর্ডারের পর ${shopRow.name}-এর বাকি দাঁড়াবে ৳${projDue}, যা ক্রেডিট লিমিট ৳${shopRow.credit_limit}-এর বেশি। তবুও অর্ডার নেবেন?`)) return;
     setBusy(true);
     const row = { shop_id: shop, items, total, discount: Number(disc) || 0, paid: Number(paid) || 0, note: note || null };
     const { error } = await supabase.from('orders').insert(row);
@@ -1084,6 +1313,7 @@ function OrderModal({ shop, prods, orders, prefill, onClose, onSaved, onQueued }
         })}
         <input className={inp} type="number" placeholder="ছাড়/ডিসকাউন্ট (৳)" value={disc} onChange={(e) => setDisc(e.target.value)} />
         <p className="text-right text-lg font-bold text-accent">{Number(disc) > 0 ? `ছাড় ৳${disc} · ` : ''}মোট ৳{total}</p>
+        {shopRow?.credit_limit != null && <p className={`text-right text-xs ${overLimit ? 'font-semibold text-danger' : 'text-sub'}`}>এই অর্ডারের পর মোট বাকি ৳{projDue} (ক্রেডিট লিমিট ৳{shopRow.credit_limit}){overLimit ? ' — ⚠️ লিমিট ছাড়িয়ে যাবে' : ''}</p>}
         {(() => { const g = orderProfit({ items, discount: Number(disc) || 0 }, prods); return g.rev > 0 ? <p className={`text-right text-xs font-semibold ${g.profit < 0 ? 'text-danger' : 'text-accent'}`}>আনুমানিক {g.profit < 0 ? 'ক্ষতি' : 'লাভ'} ৳{Math.abs(r2(g.profit))}{g.miss ? ' (কিছু পণ্যের ক্রয়মূল্য নেই)' : ''}</p> : null; })()}
         <input className={inp} type="number" placeholder="নগদ/অগ্রিম পেয়েছেন (৳)" value={paid} onChange={(e) => setPaid(e.target.value)} />
         <VoiceInput value={note} onChange={setNote} placeholder="নোট (মুখে বলেও লিখতে পারেন 🎤)" />
@@ -1095,6 +1325,60 @@ function OrderModal({ shop, prods, orders, prefill, onClose, onSaved, onQueued }
   );
 }
 
+
+function BulkWaModal({ shops, areas, prods, onClose }) {
+  const withPhone = useMemo(() => shops.filter((s) => s.phone), [shops]);
+  const [areaF, setAreaF] = useState('');
+  const [sel, setSel] = useState(() => new Set(withPhone.map((s) => s.id)));
+  const [started, setStarted] = useState(false);
+  const [idx, setIdx] = useState(0);
+  const [sentIds, setSentIds] = useState([]);
+  const list = useMemo(() => withPhone.filter((s) => !areaF || s.area_id === areaF), [withPhone, areaF]);
+  const queue = useMemo(() => list.filter((s) => sel.has(s.id)), [list, sel]);
+  const toggle = (id) => setSel((s) => { const n = new Set(s); if (n.has(id)) n.delete(id); else n.add(id); return n; });
+  const toggleAll = () => setSel((s) => (list.every((x) => s.has(x.id)) ? new Set([...s].filter((id) => !list.some((x) => x.id === id))) : new Set([...s, ...list.map((x) => x.id)])));
+  const cur = queue[idx];
+  const sendCur = () => { if (!cur) return; window.open(waTo(cur, catalogText(cur, prods)), '_blank'); setSentIds((a) => (a.includes(cur.id) ? a : [...a, cur.id])); };
+  return (
+    <div className="fixed inset-0 z-30 grid items-end bg-black/50 sm:place-items-center" onClick={onClose}>
+      <div onClick={(e) => e.stopPropagation()} className="max-h-[90vh] w-full max-w-md space-y-3 overflow-auto rounded-t-3xl bg-surface p-5 sm:rounded-3xl">
+        <h2 className="text-lg font-bold text-accent">📤 বাল্ক ক্যাটালগ পাঠান</h2>
+        {!started ? (
+          <>
+            <p className="text-xs text-sub">WhatsApp স্প্যাম ঠেকাতে ব্রাউজার থেকে একসাথে সবাইকে অটো-পাঠাতে দেয় না, তাই দোকান বেছে নিলে একটার পর একটা WhatsApp চ্যাট খুলে যাবে, আপনি শুধু প্রতিটায় "Send" চাপবেন।</p>
+            <select className={inp} value={areaF} onChange={(e) => setAreaF(e.target.value)}><option value="">সব এলাকা</option>{areas.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}</select>
+            <button type="button" className="text-sm font-semibold text-accent" onClick={toggleAll}>{list.every((x) => sel.has(x.id)) ? 'সব বাদ দিন' : 'সব বেছে নিন'}</button>
+            <div className="max-h-64 space-y-1 overflow-auto rounded-xl border border-line p-2">
+              {list.map((s) => (
+                <label key={s.id} className="flex items-center gap-2 rounded-lg p-2 text-sm hover:bg-alt">
+                  <input type="checkbox" checked={sel.has(s.id)} onChange={() => toggle(s.id)} />
+                  <span className="min-w-0 flex-1 truncate">{s.name}</span><span className="shrink-0 text-xs text-sub">{s.phone}</span>
+                </label>
+              ))}
+              {!list.length && <p className="p-3 text-center text-sm text-sub">ফোন নম্বরসহ কোনো দোকান পাওয়া যায়নি।</p>}
+            </div>
+            <div className="flex gap-2"><button type="button" disabled={!queue.length} className={btn + ' flex-1 disabled:opacity-60'} onClick={() => { setStarted(true); setIdx(0); setSentIds([]); }}>{queue.length}টি দোকানে পাঠানো শুরু করুন</button><button type="button" className="rounded-xl bg-alt px-4" onClick={onClose}>বাতিল</button></div>
+          </>
+        ) : (
+          <>
+            <p className="text-sm text-sub">{sentIds.length} / {queue.length}টি পাঠানো হয়েছে</p>
+            {cur ? (
+              <div className="space-y-2 rounded-xl border border-line bg-alt p-3">
+                <b className="block truncate">{cur.name}</b><p className="text-sm text-sub">{cur.phone}</p>
+                <div className="flex gap-2">
+                  <button type="button" className={btn + ' flex-1'} onClick={sendCur}>📤 WhatsApp-এ খুলুন</button>
+                  {sentIds.includes(cur.id) && <button type="button" className="rounded-xl bg-accent-soft px-4 font-semibold text-accent" onClick={() => setIdx((i) => i + 1)}>পরেরটি ➜</button>}
+                </div>
+                {!sentIds.includes(cur.id) && <p className="text-xs text-sub">WhatsApp-এ "Send" চাপার পর এখানে ফিরে "পরেরটি" বাটনে চাপুন।</p>}
+              </div>
+            ) : <p className="rounded-xl bg-accent-soft p-3 text-center text-sm font-semibold text-accent">✅ সব দোকানে পাঠানো শেষ হয়েছে!</p>}
+            <button type="button" className="w-full rounded-xl bg-alt px-4 py-2" onClick={onClose}>বন্ধ করুন</button>
+          </>
+        )}
+      </div>
+    </div>
+  );
+}
 
 function MapView({ shops, open, pos }) {
   const ref = useRef(null);
@@ -1454,6 +1738,8 @@ function MyTarget({ vlog, orders, me }) {
   const save = async (f, val) => { const { error } = await supabase.from('targets').upsert({ user_id: me, month: m, [f]: val === '' ? null : Number(val) }, { onConflict: 'user_id,month' }); if (error) alert(error.message); ld(); };
   const v = vlog.filter((x) => x.visited_on.startsWith(m)).length, sales = orders.filter((o) => o.ordered_on.startsWith(m)).reduce((a, o) => a + Number(o.total), 0);
   const bar = (label, val, tg) => { const pc = tg ? Math.min(100, (val / tg) * 100) : 0; return <div className="mt-2 text-sm">{label}: <b>{val}</b>{tg ? ` / ${tg} (${Math.round(pc)}%)` : ' (টার্গেট দিন)'}<div className="mt-1 h-2 rounded-full bg-alt"><div className="h-2 rounded-full bg-accent" style={{ width: `${pc}%` }} /></div></div>; };
+  const hitTarget = t.sales && sales >= Number(t.sales);
+  const commission = r2(sales * (Number(t.commission_rate) || 0) / 100 + (hitTarget ? Number(t.bonus) || 0 : 0));
   return (
     <div className="rounded-2xl border border-line bg-surface p-4 shadow-sm">
       <h3 className="font-bold text-accent">🎯 আমার এই মাসের টার্গেট</h3>
@@ -1461,6 +1747,15 @@ function MyTarget({ vlog, orders, me }) {
       <div className="mt-3 flex gap-2">
         <input key={`v${t.visits ?? ''}`} className={inp} type="number" placeholder="ভিজিট টার্গেট" defaultValue={t.visits ?? ''} onBlur={(e) => save('visits', e.target.value)} />
         <input key={`s${t.sales ?? ''}`} className={inp} type="number" placeholder="বিক্রির টার্গেট ৳" defaultValue={t.sales ?? ''} onBlur={(e) => save('sales', e.target.value)} />
+      </div>
+      <div className="mt-4 rounded-xl bg-accent-soft p-3">
+        <div className="flex items-center justify-between"><h4 className="text-sm font-bold text-accent">💵 কমিশন/ইনসেন্টিভ</h4><b className="text-lg text-accent">৳{commission}</b></div>
+        <p className="mt-1 text-xs text-sub">বিক্রি ৳{sales} × {Number(t.commission_rate) || 0}% কমিশন{t.bonus ? ` + টার্গেট পূরণ বোনাস ৳${t.bonus}${hitTarget ? ' (পেয়েছেন)' : ' (এখনো টার্গেট পূরণ হয়নি)'}` : ''}</p>
+        <div className="mt-3 flex gap-2">
+          <input key={`c${t.commission_rate ?? ''}`} className={inp} type="number" step="0.1" placeholder="কমিশনের হার (%)" defaultValue={t.commission_rate ?? ''} onBlur={(e) => save('commission_rate', e.target.value)} />
+          <input key={`b${t.bonus ?? ''}`} className={inp} type="number" placeholder="টার্গেট পূরণ বোনাস (৳)" defaultValue={t.bonus ?? ''} onBlur={(e) => save('bonus', e.target.value)} />
+        </div>
+        <p className="mt-1 text-xs text-sub">💡 হার ও বোনাস সাধারণত মালিক/অ্যাডমিন সেট করেন।</p>
       </div>
     </div>
   );
