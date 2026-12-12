@@ -14,4 +14,12 @@ button{-webkit-tap-highlight-color:transparent}
 ::selection{background:var(--accent);color:var(--text-inverse)}
 ::-webkit-scrollbar{width:8px;height:8px}::-webkit-scrollbar-track{background:var(--bg-surface-alt)}
 ::-webkit-scrollbar-thumb{background:var(--border);border-radius:10px}::-webkit-scrollbar-thumb:hover{background:var(--accent)}
-@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+.sk{background-color:var(--bg-surface-alt);background-image:linear-gradient(90deg,transparent 0%,var(--border) 50%,transparent 100%);background-size:200% 100%;background-repeat:no-repeat;border-radius:.5rem;animation:sk 1.4s ease-in-out infinite}
+.sk-dark{background:rgba(255,255,255,.14);animation:sk-pulse 1.4s ease-in-out infinite}
+@keyframes sk{0%{background-position:150% 0}100%{background-position:-50% 0}}
+@keyframes sk-pulse{50%{opacity:.55}}
+@keyframes fb-in{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+@keyframes fb-pop{from{opacity:0;transform:scale(.96)}to{opacity:1;transform:none}}
+@keyframes fb-fade{from{opacity:0}to{opacity:1}}
+.fb-slide{animation:fb-in .2s ease-out}.fb-pop{animation:fb-pop .15s ease-out}.fb-fade{animation:fb-fade .15s ease-out}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}.sk,.sk-dark,.fb-slide,.fb-pop,.fb-fade{animation:none!important}}

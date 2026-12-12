@@ -1,4 +1,5 @@
 'use client';
+import { AppSkeleton } from '../components/ui/Skeleton';
 import { useEffect, useState } from 'react';
 import { supabase } from '../lib/supabase';
 import { useBengaliNumerals } from '../lib/hooks';
@@ -20,7 +21,7 @@ export default function App() {
     });
     return () => l.subscription.unsubscribe();
   }, []);
-  if (!ready) return <p className="p-10 text-center">লোড হচ্ছে…</p>;
+  if (!ready) return <AppSkeleton />;
   if (recovery && user) return <ResetPassword onDone={() => setRecovery(false)} onCancel={async () => { await supabase.auth.signOut(); setRecovery(false); }} />;
   return user ? <Gate user={user} /> : <Login notice={notice} />;
 }
