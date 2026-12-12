@@ -1,5 +1,8 @@
 'use client';
-import { useState, useEffect, useMemo, useRef } from 'react';
+import { Icon } from './ui/Icon';
+import { ui } from './ui/Feedback';
+import { ChipsSkeleton, ListSkeleton, ProductCardSkeleton, StatTilesSkeleton } from './ui/Skeleton';
+import { useState, useEffect, useMemo } from 'react';
 import { supabase } from '../lib/supabase';
 import { DIV, DIS, UPA } from '../lib/bd';
 import { dupGroups } from '../lib/dedupe';
@@ -33,9 +36,7 @@ export function Main({ user }) {
   const [role, setRole] = useState('staff'), [users, setUsers] = useState([]), [det, setDet] = useState(null), [visits, setVisits] = useState([]);
   const [perm, setPerm] = useState(''), [sa, setSa] = useState([]), [pos, setPos] = useState(null), [orders, setOrders] = useState([]), [pays, setPays] = useState([]), [view, setView] = useState('list'), [lf, setLf] = useState({}), [comp, setComp] = useState([]);
   const [proms, setProms] = useState([]), [pay, setPay] = useState(null), [targets, setTargets] = useState([]), [expenses, setExpenses] = useState([]), [brand, setBrand] = useState(null), [staffAreas, setStaffAreas] = useState([]);
-  const [syncing, setSyncing] = useState(false);
-  const [toast, setToast] = useState(''), toastT = useRef(null);
-  const notify = (msg) => { setToast(msg); clearTimeout(toastT.current); toastT.current = setTimeout(() => setToast(''), 4000); };
+  const [syncing, setSyncing] = useState(false), [loaded, setLoaded] = useState(false);
   const admin = role === 'admin';
   const load = async () => {
     const [a, s, p] = await Promise.all([
@@ -75,14 +76,14 @@ export function Main({ user }) {
       else if (error) failed++;
     }
     putQ(rest); setPending(rest.length); setSyncing(false);
-    if (failed) notify(`⚠️ ${failed}টি তথ্য সংরক্ষণ হয়নি, ফোনেই জমা আছে`);
-    else if (list.length && !rest.length) notify(`✅ ${list.length}টি তথ্য সার্ভারে সংরক্ষণ হয়েছে`);
+    if (failed) ui.warn(`${failed}টি তথ্য সংরক্ষণ হয়নি, ফোনেই জমা আছে`);
+    else if (list.length && !rest.length) ui.success(`${list.length}টি তথ্য সার্ভারে সংরক্ষণ হয়েছে`);
     if (list.length) load();
   };
   useEffect(() => {
     const on = () => { setOnline(navigator.onLine); flush(); }, pop = () => setDet(null);
     if (localStorage.getItem('fu') !== user.id) { ['fc', QK, 'fn', 'fp', 'fpay'].forEach((k) => localStorage.removeItem(k)); localStorage.setItem('fu', user.id); }
-    setOnline(navigator.onLine); setPending(getQ().length); load(); loadMe(); loadPay(); flush();
+    setOnline(navigator.onLine); setPending(getQ().length); load().finally(() => setLoaded(true)); loadMe(); loadPay(); flush();
     addEventListener('online', on); addEventListener('offline', on); addEventListener('popstate', pop);
     return () => { removeEventListener('online', on); removeEventListener('offline', on); removeEventListener('popstate', pop); };
   }, []);
@@ -115,14 +116,19 @@ export function Main({ user }) {
   const dupG = useMemo(() => (admin ? dupGroups(shops) : []), [shops, admin]);
   const dvf = DIV.find((x) => x[1] === lf.division), dsf = DIS.find((x) => x[2] === lf.district && x[1] === dvf?.[0]);
   const fsn = useMemo(() => pos ? fs.map((x) => ({ ...x, dist: x.lat != null && x.lng != null ? km(pos, x) : null })).sort((a, b) => (a.dist ?? 1e9) - (b.dist ?? 1e9)) : fs, [fs, pos]);
-  const del = async (t, id) => { if (confirm(`এই ${F_LABEL[t] || 'তথ্য'}টি মুছে ফেলবেন? এটি ফিরিয়ে আনা যাবে না।`)) { const { error } = await supabase.from(t).delete().eq('id', id); if (error) notify('মুছতে ইন্টারনেট দরকার'); else { load(); return true; } } };
+  const del = async (t, id) => {
+    const ok = await ui.confirm({ title: `এই ${F_LABEL[t] || 'তথ্য'}টি মুছে ফেলবেন?`, message: 'এটি ফিরিয়ে আনা যাবে না।', confirmText: 'মুছে ফেলুন', tone: 'danger' });
+    if (!ok) return;
+    const { error } = await supabase.from(t).delete().eq('id', id);
+    if (error) ui.error('মুছতে ইন্টারনেট দরকার'); else { load(); return true; }
+  };
   const open = (k, row) => { history.pushState({ d: 1 }, ''); setDet({ k, row }); };
   const loadPay = async () => {
     const r = await supabase.from('user_settings').select('*').maybeSingle();
     if (!r.error) { setPay(r.data || {}); try { localStorage.setItem('fpay', JSON.stringify(r.data || {})); } catch {} }
     else { try { setPay(JSON.parse(localStorage.getItem('fpay') || '{}')); } catch {} }
   };
-  const donePromise = async (id, v = true) => { const { error } = await supabase.from('promises').update({ done: v }).eq('id', id); if (error) notify('ইন্টারনেট দরকার'); else load(); };
+  const donePromise = async (id, v = true) => { const { error } = await supabase.from('promises').update({ done: v }).eq('id', id); if (error) ui.error('ইন্টারনেট দরকার'); else load(); };
   const loadMe = async () => {
     const m = await supabase.from('profiles').select('role').eq('id', user.id).maybeSingle();
     if (m.data) setRole(m.data.role);
@@ -137,13 +143,13 @@ export function Main({ user }) {
     promises: ['আদায়ের তারিখ', 'promises', [['shop_id', '', 'hid'], ['promise_on', 'কবে দেবে বলেছে *', 'date', 1], ['amount', 'কত টাকা দেবে বলেছে (৳, ঐচ্ছিক)', 'number'], ['note', 'নোট']]],
     payments: ['আদায়', 'payments', [['shop_id', '', 'hid'], ['amount', 'আদায়ের পরিমাণ (৳) *', 'number', 1], ['paid_on', 'তারিখ', 'date', 1], ['note', 'নোট']]],
   };
-  const nav = [['home', 'হোম', '🏠'], ['shops', 'দোকান', '🏪'], ['prods', 'পণ্য', '📦'], ['rep', 'রিপোর্ট', '📊'], ['users', 'আমি', '👤']];
+  const nav = [['home', 'হোম', 'home'], ['shops', 'দোকান', 'store'], ['prods', 'পণ্য', 'package'], ['rep', 'রিপোর্ট', 'chart'], ['users', 'আমি', 'user']];
   return (
     <div className="mx-auto min-h-screen max-w-3xl pb-24">
       <header className="sticky top-0 z-10 rounded-b-3xl bg-navy-grad p-4 text-white shadow-[0_2px_20px_rgba(0,0,0,.3)]">
         <div className="flex items-center justify-between gap-3">
           <div className="flex min-w-0 items-center gap-3">
-            {brand?.brand_logo_url ? <img src={brand.brand_logo_url} alt="" className="h-12 w-12 shrink-0 rounded-xl object-cover shadow-md" /> : <div className="grid h-12 w-12 shrink-0 place-items-center rounded-xl bg-gold-grad text-2xl shadow-md">🏪</div>}
+            {brand?.brand_logo_url ? <img src={brand.brand_logo_url} alt="" className="h-12 w-12 shrink-0 rounded-xl object-cover shadow-md" /> : <div className="grid h-12 w-12 shrink-0 place-items-center rounded-xl bg-gold-grad text-2xl shadow-md"><Icon name="store" className="text-navy" /></div>}
             <div className="min-w-0">
               <h1 className="truncate text-xl font-bold leading-tight">{brand?.brand_name || 'ফিল্ড মার্কেটিং'}</h1>
               <p className="truncate text-xs text-white/60">{user.email}</p>
@@ -153,7 +159,7 @@ export function Main({ user }) {
         </div>
         {(tab === 'shops' || tab === 'prods') && (
           <div className="mt-3 flex gap-2">
-            <div className="relative flex-1"><input className={inp + ' text-main' + (q ? ' pr-8' : '')} placeholder="🔍 খুঁজুন…" value={q} onChange={(e) => setQ(e.target.value)} />{q && <button type="button" className="absolute right-3 top-1/2 -translate-y-1/2 text-sub" onClick={() => setQ('')}>✕</button>}</div>
+            <div className="relative flex-1"><Icon name="search" className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-sub" /><input className={inp + ' pl-9 text-main' + (q ? ' pr-8' : '')} placeholder="খুঁজুন…" value={q} onChange={(e) => setQ(e.target.value)} />{q && <button type="button" aria-label="মুছুন" className="absolute right-3 top-1/2 -translate-y-1/2 text-sub" onClick={() => setQ('')}><Icon name="x" /></button>}</div>
             {tab === 'shops' && (
               <select className={inp + ' w-40 text-main'} value={af} onChange={(e) => setAf(e.target.value)}>
                 <option value="">সব এলাকা</option>
@@ -163,27 +169,26 @@ export function Main({ user }) {
           </div>
         )}
       </header>
-      {(pending > 0 || !online) && <p className="mx-4 mt-3 rounded-xl bg-warn-soft p-3 text-sm text-warn">{!online ? '📴 অফলাইন মোড। ' : syncing ? '🔄 সিঙ্ক হচ্ছে… ' : ''}{pending > 0 ? `${pending}টি তথ্য ইন্টারনেটের অপেক্ষায়, সংযোগ এলে নিজে থেকে সেভ হবে।` : 'নতুন তথ্য যোগ করলে ফোনে জমা থাকবে।'}</p>}
-      {toast && <div className="fixed inset-x-0 bottom-20 z-40 mx-auto max-w-sm px-4"><p className="rounded-xl bg-ink px-4 py-2.5 text-center text-sm text-inverse shadow-lg">{toast}</p></div>}
+      {(pending > 0 || !online) && <p className="mx-4 mt-3 rounded-xl bg-warn-soft p-3 text-sm text-warn">{!online ? <><Icon name="wifi-off" /> অফলাইন মোড। </> : syncing ? <><Icon name="refresh" className="animate-spin" /> সিঙ্ক হচ্ছে… </> : ''}{pending > 0 ? `${pending}টি তথ্য ইন্টারনেটের অপেক্ষায়, সংযোগ এলে নিজে থেকে সেভ হবে।` : 'নতুন তথ্য যোগ করলে ফোনে জমা থাকবে।'}</p>}
       <main className="space-y-3 p-4">
         {tab === 'home' && (
           <>
-            <div className="grid grid-cols-3 gap-3 text-center">
+            {!loaded ? <StatTilesSkeleton /> : <div className="grid grid-cols-3 gap-3 text-center">
               {[['দোকান', shops.length, 'bg-danger-soft text-danger border border-line'], ['পণ্য', prods.length, 'bg-warn-soft text-warn border border-line'], ['এলাকা', areas.length, 'bg-accent-soft text-accent border border-line']].map(([l, n, c]) => (
                 <div key={l} className={`rounded-2xl p-4 ${c}`}><p className="text-3xl font-bold">{n}</p><p className="text-sm">{l}</p></div>
               ))}
-            </div>
+            </div>}
             <div className="flex flex-wrap gap-2">
-              <button className="rounded-xl bg-accent-soft px-4 py-2.5 font-semibold text-accent" onClick={() => setModal({ k: 'route' })}>🧭 আজকের রুট</button>
-              <button className="rounded-xl bg-accent-soft px-4 py-2.5 font-semibold text-accent" onClick={() => setModal({ k: 'calendar' })}>📅 ক্যালেন্ডার</button>
-              {admin && <button className="rounded-xl bg-accent-soft px-4 py-2.5 font-semibold text-accent" onClick={() => setModal({ k: 'import' })}>⬆️ Excel/CSV ইম্পোর্ট</button>}
+              <button className="rounded-xl bg-accent-soft px-4 py-2.5 font-semibold text-accent" onClick={() => setModal({ k: 'route' })}><Icon name="compass" /> আজকের রুট</button>
+              <button className="rounded-xl bg-accent-soft px-4 py-2.5 font-semibold text-accent" onClick={() => setModal({ k: 'calendar' })}><Icon name="calendar" /> ক্যালেন্ডার</button>
+              {admin && <button className="rounded-xl bg-accent-soft px-4 py-2.5 font-semibold text-accent" onClick={() => setModal({ k: 'import' })}><Icon name="upload" /> Excel/CSV ইম্পোর্ট</button>}
             </div>
             {/* নতুন দোকান/পণ্য যোগ করার বাটন এখন দোকান ও পণ্য ট্যাবের ভাসমান + বাটনে আছে, এখানে আলাদা করে রাখা হয়নি (একই কাজের ডুপ্লিকেট এড়াতে) */}
-            {admin && dupG.length > 0 && <button className="w-full rounded-xl border border-line bg-danger-soft p-3 text-sm font-semibold text-danger" onClick={() => setModal({ k: 'dups' })}>⚠️ {dupG.length}টি সম্ভাব্য ডুপ্লিকেট দোকান, দেখুন ও এক করুন</button>}
-            {perm === 'default' && <button className="w-full rounded-xl bg-warn-soft p-3 text-sm text-warn" onClick={async () => setPerm(await Notification.requestPermission())}>🔔 রিমাইন্ডার চালু করুন (ভিজিট ও বাকি আদায়)</button>}
+            {admin && dupG.length > 0 && <button className="w-full rounded-xl border border-line bg-danger-soft p-3 text-sm font-semibold text-danger" onClick={() => setModal({ k: 'dups' })}><Icon name="warn" /> {dupG.length}টি সম্ভাব্য ডুপ্লিকেট দোকান, দেখুন ও এক করুন</button>}
+            {perm === 'default' && <button className="w-full rounded-xl bg-warn-soft p-3 text-sm text-warn" onClick={async () => setPerm(await Notification.requestPermission())}><Icon name="bell" /> রিমাইন্ডার চালু করুন (ভিজিট ও বাকি আদায়)</button>}
             {dueL.length > 0 && (
               <div className="space-y-2 rounded-2xl border border-line bg-warn-soft p-3">
-                <h2 className="font-bold text-warn">📅 ভিজিটের সময়</h2>
+                <h2 className="font-bold text-warn"><Icon name="calendar" /> ভিজিটের সময়</h2>
                 {dueL.slice(0, 8).map(({ s: sh, d }) => (
                   <button key={sh.id} onClick={() => open('shops', sh)} className="flex w-full justify-between rounded-xl bg-surface p-3 text-left text-sm">
                     <span>{sh.name}</span><b className={d < today ? 'text-danger' : 'text-accent'}>{d < today ? 'বকেয়া · ' : d === today ? 'আজ · ' : ''}{d}</b>
@@ -193,7 +198,7 @@ export function Main({ user }) {
             )}
             {promL.length > 0 && (
               <div className="space-y-2 rounded-2xl border border-line bg-danger-soft p-3">
-                <h2 className="font-bold text-danger">💰 বাকি আদায়ের তারিখ</h2>
+                <h2 className="font-bold text-danger"><Icon name="money" /> বাকি আদায়ের তারিখ</h2>
                 {promL.slice(0, 8).map((x) => (
                   <div key={x.id} className="flex items-center gap-2 rounded-xl bg-surface p-3 text-sm">
                     <button className="min-w-0 flex-1 text-left" onClick={() => open('shops', x.s)}>
@@ -201,18 +206,18 @@ export function Main({ user }) {
                       <span className="text-xs text-sub">বাকি ৳{r2(shopDue(x.shop_id))}{x.amount ? ` · কথা দিয়েছে ৳${x.amount}` : ''}</span>
                     </button>
                     <b className={x.promise_on < today ? 'text-danger' : x.promise_on === today ? 'text-accent' : 'text-sub'}>{x.promise_on < today ? 'বকেয়া · ' : x.promise_on === today ? 'আজ · ' : ''}{x.promise_on}</b>
-                    <button className="shrink-0 rounded-lg bg-accent-soft px-2 py-1 text-xs font-semibold text-accent" onClick={() => donePromise(x.id)}>✔ হয়েছে</button>
+                    <button className="shrink-0 rounded-lg bg-accent-soft px-2 py-1 text-xs font-semibold text-accent" onClick={() => donePromise(x.id)}><Icon name="check" /> হয়েছে</button>
                   </div>
                 ))}
               </div>
             )}
             <div className="flex flex-wrap items-center gap-2">
-              {areas.map((a) => <button key={a.id} className="rounded-full bg-accent-soft px-3 py-1 text-sm text-accent" onClick={() => open('areas', a)}>{a.name}</button>)}
+              {!loaded ? <ChipsSkeleton bare /> : areas.map((a) => <button key={a.id} className="rounded-full bg-accent-soft px-3 py-1 text-sm text-accent" onClick={() => open('areas', a)}>{a.name}</button>)}
               <button className="rounded-full border border-dashed border-line px-3 py-1 text-sm text-sub" onClick={() => setModal({ k: 'areas' })}>+ এলাকা</button>
             </div>
             <h2 className="font-bold text-accent">সাম্প্রতিক দোকান</h2>
-            {[...shops].sort((a, b) => (b.last_visit || '').localeCompare(a.last_visit || '')).slice(0, 5).map((s) => <Shop key={s.id} s={s} due={shopDue(s.id)} del={del} can={admin || s.created_by === user.id} edit={(r) => setModal({ k: 'shops', row: r })} open={(r) => open('shops', r)} visit={(r) => setModal({ k: 'visits', row: { slat: r.lat, slng: r.lng, shop_id: r.id, visited_on: today } })} />)}
-            {!shops.length && (
+            {!loaded ? <ListSkeleton bare count={3} /> : [...shops].sort((a, b) => (b.last_visit || '').localeCompare(a.last_visit || '')).slice(0, 5).map((s) => <Shop key={s.id} s={s} due={shopDue(s.id)} del={del} can={admin || s.created_by === user.id} edit={(r) => setModal({ k: 'shops', row: r })} open={(r) => open('shops', r)} visit={(r) => setModal({ k: 'visits', row: { slat: r.lat, slng: r.lng, shop_id: r.id, visited_on: today } })} />)}
+            {loaded && !shops.length && (
               <div className="space-y-2 rounded-2xl border border-dashed border-line p-4 text-center">
                 <p className="text-sm text-sub">{areas.length ? 'এখনো কোনো দোকান নেই।' : 'শুরু করতে প্রথমে একটা এলাকা, তারপর দোকান যোগ করুন।'}</p>
                 <div className="flex justify-center gap-2">
@@ -227,14 +232,14 @@ export function Main({ user }) {
         {tab === 'rep' && <Report shops={shops} prods={prods} areas={areas} users={users} admin={admin} vlog={visits} orders={orders} pays={pays} comp={comp} me={user.id} targets={targets} expenses={expenses} onExpense={load} />}
         {tab === 'users' && <Users users={users} me={user.id} admin={admin} pay={pay} onPay={loadPay} onRestored={load} brand={brand} onBrand={load} areas={areas} staffAreas={staffAreas} onStaffAreas={load} />}
         {tab === 'shops' && (<><details className="rounded-xl border border-line bg-surface p-3" open={!!lf.division}>
-            <summary className="cursor-pointer text-sm font-semibold text-accent">📍 বিভাগ / জেলা / উপজেলা অনুযায়ী ফিল্টার{lf.division ? ` (${[lf.division, lf.district, lf.upazila].filter(Boolean).join(' › ')})` : ''}</summary>
+            <summary className="cursor-pointer text-sm font-semibold text-accent"><Icon name="pin" /> বিভাগ / জেলা / উপজেলা অনুযায়ী ফিল্টার{lf.division ? ` (${[lf.division, lf.district, lf.upazila].filter(Boolean).join(' › ')})` : ''}</summary>
             <div className="mt-2 space-y-2">
               <select className={inp} value={lf.division || ''} onChange={(e) => setLf({ division: e.target.value })}><option value="">সব বিভাগ</option>{DIV.map((x) => <option key={x[0]} value={x[1]}>{x[1]}</option>)}</select>
               <select className={inp} disabled={!dvf} value={lf.district || ''} onChange={(e) => setLf({ division: lf.division, district: e.target.value })}><option value="">সব জেলা</option>{DIS.filter((x) => x[1] === dvf?.[0]).map((x) => <option key={x[0]} value={x[2]}>{x[2]}</option>)}</select>
               <select className={inp} disabled={!dsf} value={lf.upazila || ''} onChange={(e) => setLf({ ...lf, upazila: e.target.value })}><option value="">সব উপজেলা</option>{UPA.filter((x) => x[1] === dsf?.[0]).map((x) => <option key={x[0]} value={x[2]}>{x[2]}</option>)}</select>
-              {lf.division && <button className="text-sm text-danger" onClick={() => setLf({})}>✖ ফিল্টার মুছুন</button>}
+              {lf.division && <button className="text-sm text-danger" onClick={() => setLf({})}><Icon name="x" /> ফিল্টার মুছুন</button>}
             </div>
-          </details><button className="w-full rounded-xl bg-accent-soft p-2.5 text-sm font-semibold text-accent" onClick={() => pos ? setPos(null) : navigator.geolocation.getCurrentPosition((g) => setPos({ lat: g.coords.latitude, lng: g.coords.longitude }), () => alert('লোকেশনের অনুমতি দিন ও GPS চালু করুন'), { enableHighAccuracy: true, timeout: 15000 })}>{pos ? '✖ কাছের দোকান বন্ধ করুন' : '📍 কাছের দোকান আগে দেখান'}</button><button className="w-full rounded-xl bg-accent-soft p-2.5 text-sm font-semibold text-accent" onClick={() => setView(view === 'map' ? 'list' : 'map')}>{view === 'map' ? '📋 তালিকায় দেখুন' : '🗺️ ম্যাপে দেখুন'}</button><button className="w-full rounded-xl bg-accent-soft p-2.5 text-sm font-semibold text-accent" onClick={() => setModal({ k: 'bulkwa' })}>📤 বাল্ক ক্যাটালগ পাঠান</button>{view === 'map' && <MapView shops={fs} open={(x) => open('shops', x)} pos={pos} />}{(view === 'list' ? fsn : []).map((s) => <Shop key={s.id} s={s} due={shopDue(s.id)} del={del} can={admin || s.created_by === user.id} edit={(r) => setModal({ k: 'shops', row: r })} open={(r) => open('shops', r)} visit={(r) => setModal({ k: 'visits', row: { slat: r.lat, slng: r.lng, shop_id: r.id, visited_on: today } })} />)}{!fs.length && <p className="p-6 text-center text-sub">কোনো দোকান পাওয়া যায়নি।</p>}</>)}
+          </details><button className="w-full rounded-xl bg-accent-soft p-2.5 text-sm font-semibold text-accent" onClick={() => pos ? setPos(null) : navigator.geolocation.getCurrentPosition((g) => setPos({ lat: g.coords.latitude, lng: g.coords.longitude }), () => ui.warn('লোকেশনের অনুমতি দিন ও GPS চালু করুন'), { enableHighAccuracy: true, timeout: 15000 })}>{pos ? <><Icon name="x" /> কাছের দোকান বন্ধ করুন</> : <><Icon name="pin" /> কাছের দোকান আগে দেখান</>}</button><button className="w-full rounded-xl bg-accent-soft p-2.5 text-sm font-semibold text-accent" onClick={() => setView(view === 'map' ? 'list' : 'map')}>{view === 'map' ? <><Icon name="list" /> তালিকায় দেখুন</> : <><Icon name="map" /> ম্যাপে দেখুন</>}</button><button className="w-full rounded-xl bg-accent-soft p-2.5 text-sm font-semibold text-accent" onClick={() => setModal({ k: 'bulkwa' })}><Icon name="send" /> বাল্ক ক্যাটালগ পাঠান</button>{view === 'map' && <MapView shops={fs} open={(x) => open('shops', x)} pos={pos} />}{(view === 'list' ? fsn : []).map((s) => <Shop key={s.id} s={s} due={shopDue(s.id)} del={del} can={admin || s.created_by === user.id} edit={(r) => setModal({ k: 'shops', row: r })} open={(r) => open('shops', r)} visit={(r) => setModal({ k: 'visits', row: { slat: r.lat, slng: r.lng, shop_id: r.id, visited_on: today } })} />)}{!loaded && <ListSkeleton />}{loaded && !fs.length && <p className="p-6 text-center text-sub">কোনো দোকান পাওয়া যায়নি।</p>}</>)}
         {tab === 'prods' && (
           <div className="grid gap-3 sm:grid-cols-2">
             {fp.map((p) => (
@@ -247,7 +252,7 @@ export function Main({ user }) {
                 
               </div>
             ))}
-            {!fp.length && <p className="p-6 text-center text-sub sm:col-span-2">কোনো পণ্য নেই।</p>}
+            {!loaded && <div className="sm:col-span-2"><ListSkeleton count={4} Card={ProductCardSkeleton} className="grid gap-3 sm:grid-cols-2" /></div>}{loaded && !fp.length && <p className="p-6 text-center text-sub sm:col-span-2">কোনো পণ্য নেই।</p>}
           </div>
         )}
       </main>
@@ -255,7 +260,7 @@ export function Main({ user }) {
       <nav className="fixed inset-x-0 bottom-0 z-20 mx-auto flex max-w-3xl justify-around gap-1 rounded-t-3xl border-t border-line bg-surface p-2 shadow-[0_-2px_12px_rgba(0,0,0,.05)]">
         {nav.map(([k, l, i]) => (
           <button key={k} onClick={() => { setTab(k); setQ(''); }} className={`flex min-w-0 flex-1 flex-col items-center gap-0.5 rounded-2xl py-2.5 transition ${tab === k ? 'bg-accent-grad font-bold text-on-accent shadow-md' : 'text-sub'}`}>
-            <div className="text-2xl leading-none">{i}</div><span className="w-full truncate px-0.5 text-center text-xs">{l}</span>
+            <div className="text-2xl leading-none"><Icon name={i} size="1em" /></div><span className="w-full truncate px-0.5 text-center text-xs">{l}</span>
           </button>
         ))}
       </nav>

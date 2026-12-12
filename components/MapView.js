@@ -1,4 +1,5 @@
 'use client';
+import { Dot } from './ui/Icon';
 import { useEffect, useRef } from 'react';
 import { overdue } from '../lib/shop';
 
@@ -25,7 +26,7 @@ export function MapView({ shops, open, pos }) {
   return (
     <div className="space-y-1">
       <div ref={ref} className="relative z-0 h-[65vh] w-full overflow-hidden rounded-2xl border border-line" />
-      <p className="text-xs text-sub">🟢 সাম্প্রতিক ভিজিট · 🔴 ভিজিট বকেয়া · 🔵 আপনি{shops.length > pts.length ? ` · ${shops.length - pts.length}টি দোকানের লোকেশন সেভ নেই` : ''}</p>
+      <p className="text-xs text-sub"><Dot color="#2F7A66" /> সাম্প্রতিক ভিজিট · <Dot color="#C2453F" /> ভিজিট বকেয়া · <Dot color="#2563EB" /> আপনি{shops.length > pts.length ? ` · ${shops.length - pts.length}টি দোকানের লোকেশন সেভ নেই` : ''}</p>
     </div>
   );
 }

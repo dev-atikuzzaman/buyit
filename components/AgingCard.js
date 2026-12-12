@@ -1,4 +1,5 @@
 'use client';
+import { Icon } from './ui/Icon';
 import { useMemo } from 'react';
 import { r2 } from '../lib/format';
 import { agingOf } from '../lib/shop';
@@ -28,11 +29,11 @@ export function AgingCard({ shops, orders, pays }) {
       )}
       {worst.length > 0 && (
         <div className="mt-3">
-          <h4 className="text-sm font-bold text-danger">🚨 সবচেয়ে বেশিদিন (৩০+) ধরে বাকি</h4>
+          <h4 className="text-sm font-bold text-danger"><Icon name="siren" /> সবচেয়ে বেশিদিন (৩০+) ধরে বাকি</h4>
           <ul className="mt-1 list-disc pl-5 text-sm">{worst.map(([id, amt]) => <li key={id}>{nmOf(id)} — ৳{r2(amt)}</li>)}</ul>
         </div>
       )}
-      {!total && <p className="mt-2 text-sm text-sub">এখন কোনো বাকি নেই। 🎉</p>}
+      {!total && <p className="mt-2 text-sm text-sub">এখন কোনো বাকি নেই। <Icon name="party" className="text-accent" /></p>}
     </div>
   );
 }

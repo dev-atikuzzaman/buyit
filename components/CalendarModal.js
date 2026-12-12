@@ -1,4 +1,5 @@
 'use client';
+import { Dot, Icon } from './ui/Icon';
 import { useState } from 'react';
 import { MONTHS_BN } from '../lib/format';
 
@@ -36,13 +37,13 @@ export function CalendarModal({ visits, pays, proms, shops, onOpen, onClose }) {
             );
           })}
         </div>
-        <p className="text-xs text-sub">🟢 ভিজিট · 🟡 আদায় · 🔴 আদায়ের তারিখ</p>
+        <p className="text-xs text-sub"><Dot color="var(--accent)" /> ভিজিট · <Dot color="var(--warning)" /> আদায় · <Dot color="var(--danger)" /> আদায়ের তারিখ</p>
         {sel && (
           <div className="space-y-2 rounded-xl border border-line bg-alt p-3">
             <b>{sel}</b>
-            {(vByD[d] || []).map((v) => <button type="button" key={v.id} onClick={() => onOpen(v.shop_id)} className="block w-full text-left text-sm">🏪 {nm(v.shop_id)}{v.note ? ` — ${v.note}` : ''}</button>)}
-            {(pByD[d] || []).map((p) => <button type="button" key={p.id} onClick={() => onOpen(p.shop_id)} className="block w-full text-left text-sm text-accent">💰 {nm(p.shop_id)} — ৳{p.amount}</button>)}
-            {(prByD[d] || []).map((p) => <button type="button" key={p.id} onClick={() => onOpen(p.shop_id)} className="block w-full text-left text-sm text-danger">📅 {nm(p.shop_id)}{p.amount ? ` — ৳${p.amount}` : ''}</button>)}
+            {(vByD[d] || []).map((v) => <button type="button" key={v.id} onClick={() => onOpen(v.shop_id)} className="block w-full text-left text-sm"><Icon name="store" /> {nm(v.shop_id)}{v.note ? ` — ${v.note}` : ''}</button>)}
+            {(pByD[d] || []).map((p) => <button type="button" key={p.id} onClick={() => onOpen(p.shop_id)} className="block w-full text-left text-sm text-accent"><Icon name="money" /> {nm(p.shop_id)} — ৳{p.amount}</button>)}
+            {(prByD[d] || []).map((p) => <button type="button" key={p.id} onClick={() => onOpen(p.shop_id)} className="block w-full text-left text-sm text-danger"><Icon name="calendar" /> {nm(p.shop_id)}{p.amount ? ` — ৳${p.amount}` : ''}</button>)}
             {!(vByD[d] || []).length && !(pByD[d] || []).length && !(prByD[d] || []).length && <p className="text-xs text-sub">এই দিনে কিছু নেই।</p>}
           </div>
         )}

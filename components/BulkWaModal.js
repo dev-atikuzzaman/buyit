@@ -1,4 +1,5 @@
 'use client';
+import { Icon } from './ui/Icon';
 import { useState, useMemo } from 'react';
 import { catalogText, waTo } from '../lib/messages';
 import { btn, inp } from '../lib/ui';
@@ -19,7 +20,7 @@ export function BulkWaModal({ shops, areas, prods, onClose }) {
   return (
     <div className="fixed inset-0 z-30 grid items-end bg-black/50 sm:place-items-center" onClick={onClose}>
       <div onClick={(e) => e.stopPropagation()} className="max-h-[90vh] w-full max-w-md space-y-3 overflow-auto rounded-t-3xl bg-surface p-5 sm:rounded-3xl">
-        <h2 className="text-lg font-bold text-accent">📤 বাল্ক ক্যাটালগ পাঠান</h2>
+        <h2 className="text-lg font-bold text-accent"><Icon name="send" /> বাল্ক ক্যাটালগ পাঠান</h2>
         {!started ? (
           <>
             <p className="text-xs text-sub">WhatsApp স্প্যাম ঠেকাতে ব্রাউজার থেকে একসাথে সবাইকে অটো-পাঠাতে দেয় না, তাই দোকান বেছে নিলে একটার পর একটা WhatsApp চ্যাট খুলে যাবে, আপনি শুধু প্রতিটায় "Send" চাপবেন।</p>
@@ -43,12 +44,12 @@ export function BulkWaModal({ shops, areas, prods, onClose }) {
               <div className="space-y-2 rounded-xl border border-line bg-alt p-3">
                 <b className="block truncate">{cur.name}</b><p className="text-sm text-sub">{cur.phone}</p>
                 <div className="flex gap-2">
-                  <button type="button" className={btn + ' flex-1'} onClick={sendCur}>📤 WhatsApp-এ খুলুন</button>
-                  {sentIds.includes(cur.id) && <button type="button" className="rounded-xl bg-accent-soft px-4 font-semibold text-accent" onClick={() => setIdx((i) => i + 1)}>পরেরটি ➜</button>}
+                  <button type="button" className={btn + ' flex-1'} onClick={sendCur}><Icon name="send" /> WhatsApp-এ খুলুন</button>
+                  {sentIds.includes(cur.id) && <button type="button" className="rounded-xl bg-accent-soft px-4 font-semibold text-accent" onClick={() => setIdx((i) => i + 1)}>পরেরটি <Icon name="arrow-right" /></button>}
                 </div>
                 {!sentIds.includes(cur.id) && <p className="text-xs text-sub">WhatsApp-এ "Send" চাপার পর এখানে ফিরে "পরেরটি" বাটনে চাপুন।</p>}
               </div>
-            ) : <p className="rounded-xl bg-accent-soft p-3 text-center text-sm font-semibold text-accent">✅ সব দোকানে পাঠানো শেষ হয়েছে!</p>}
+            ) : <p className="rounded-xl bg-accent-soft p-3 text-center text-sm font-semibold text-accent"><Icon name="check-circle" /> সব দোকানে পাঠানো শেষ হয়েছে!</p>}
             <button type="button" className="w-full rounded-xl bg-alt px-4 py-2" onClick={onClose}>বন্ধ করুন</button>
           </>
         )}

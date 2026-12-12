@@ -1,4 +1,6 @@
 'use client';
+import { Icon } from './ui/Icon';
+import { ui } from './ui/Feedback';
 import { useState } from 'react';
 import { supabase } from '../lib/supabase';
 import { dupOf } from '../lib/dedupe';
@@ -34,7 +36,7 @@ export function Modal({ cfg, areas, init, shops, onClose, onSaved, onQueued }) {
       }
     }
     fields.forEach(([k]) => { const x = vv[k]; if (x === '' || x == null) { if (id) row[k] = null; } else row[k] = x; });
-    if (table === 'shops' && !id) { const d = dupOf(row, shops); if (d && !confirm(`"${d.name}" নামে বা ফোনে একই ধরনের দোকান আগে থেকেই আছে। তবুও নতুন যোগ করবেন?`)) { setBusy(false); return; } }
+    if (table === 'shops' && !id) { const d = dupOf(row, shops); if (d && !(await ui.confirm({ title: 'একই ধরনের দোকান আছে', message: `"${d.name}" নামে বা ফোনে একই ধরনের দোকান আগে থেকেই আছে। তবুও নতুন যোগ করবেন?`, confirmText: 'তবুও যোগ করুন' }))) { setBusy(false); return; } }
     const r = id ? await supabase.from(table).update(row).eq('id', id) : await supabase.from(table).insert(row);
     if (!r.error) { onSaved(); onClose(); return; }
     const off = !navigator.onLine || NET.test(r.error.message);
@@ -46,14 +48,14 @@ export function Modal({ cfg, areas, init, shops, onClose, onSaved, onQueued }) {
       <form onClick={(e) => e.stopPropagation()} onSubmit={save} className="max-h-[90vh] w-full max-w-md space-y-3 overflow-auto rounded-t-3xl bg-surface p-5 sm:rounded-3xl">
         <h2 className="text-lg font-bold text-accent">{id ? 'এডিট' : 'নতুন'} {title}</h2>
         {fields.map(([k, l, t, r]) => t === 'hid' ? null : t === 'bc' ? (
-          <div key={k} className="flex gap-2"><input className={inp} placeholder={l} value={v.barcode || ''} onChange={(e) => setV({ ...v, barcode: e.target.value })} /><button type="button" className="shrink-0 rounded-xl bg-accent-soft px-3 text-lg" onClick={() => setScan(true)}>📷</button></div>
+          <div key={k} className="flex gap-2"><input className={inp} placeholder={l} value={v.barcode || ''} onChange={(e) => setV({ ...v, barcode: e.target.value })} /><button type="button" className="shrink-0 rounded-xl bg-accent-soft px-3 text-lg" aria-label="বারকোড স্ক্যান" onClick={() => setScan(true)}><Icon name="camera" size="1.3em" /></button></div>
         ) : t === 'gr' ? (
           <select key={k} className={inp} value={v.grade || ''} onChange={(e) => setV({ ...v, grade: e.target.value })}><option value="">গ্রেড (ঐচ্ছিক)</option><option value="A">A — প্রতি ৭ দিনে ভিজিট</option><option value="B">B — প্রতি ১৫ দিনে ভিজিট</option><option value="C">C — প্রতি ৩০ দিনে ভিজিট</option></select>
         ) : t === 'bd' ? <AddrField key={k} v={v} setV={setV} shops={shops} /> : t === 'chk' ? (
-          <div key={k} className="space-y-1"><button type="button" className="rounded-xl bg-accent-soft px-3 py-2 text-sm font-semibold text-accent" onClick={() => navigator.geolocation.getCurrentPosition((g) => { const c = { lat: g.coords.latitude, lng: g.coords.longitude }, d = v.slat != null ? Math.round(km(c, { lat: v.slat, lng: v.slng }) * 1000) : null; setV({ ...v, ...c, dist_m: d, verified: d == null ? null : d <= 150 }); }, () => setErr('লোকেশন পাওয়া যায়নি। অনুমতি দিন ও GPS চালু করুন।'), { enableHighAccuracy: true, timeout: 15000 })}>📍 চেক-ইন করুন</button>
-            <p className="text-xs">{v.lat == null ? 'চেক-ইন না করলে ভিজিট "যাচাই হয়নি" থাকবে।' : v.dist_m == null ? 'চেক-ইন হয়েছে, তবে দোকানের লোকেশন সেভ নেই, তাই দূরত্ব যাচাই হয়নি।' : v.verified ? `✅ দোকান থেকে ${v.dist_m} মিটারের মধ্যে, যাচাইকৃত` : `⚠️ দোকান থেকে ${v.dist_m} মিটার দূরে`}</p></div>
+          <div key={k} className="space-y-1"><button type="button" className="rounded-xl bg-accent-soft px-3 py-2 text-sm font-semibold text-accent" onClick={() => navigator.geolocation.getCurrentPosition((g) => { const c = { lat: g.coords.latitude, lng: g.coords.longitude }, d = v.slat != null ? Math.round(km(c, { lat: v.slat, lng: v.slng }) * 1000) : null; setV({ ...v, ...c, dist_m: d, verified: d == null ? null : d <= 150 }); }, () => setErr('লোকেশন পাওয়া যায়নি। অনুমতি দিন ও GPS চালু করুন।'), { enableHighAccuracy: true, timeout: 15000 })}><Icon name="pin" /> চেক-ইন করুন</button>
+            <p className="text-xs">{v.lat == null ? 'চেক-ইন না করলে ভিজিট "যাচাই হয়নি" থাকবে।' : v.dist_m == null ? 'চেক-ইন হয়েছে, তবে দোকানের লোকেশন সেভ নেই, তাই দূরত্ব যাচাই হয়নি।' : v.verified ? <><Icon name="check-circle" className="text-success" /> দোকান থেকে {v.dist_m} মিটারের মধ্যে, যাচাইকৃত</> : <><Icon name="warn" className="text-warn" /> দোকান থেকে {v.dist_m} মিটার দূরে</>}</p></div>
         ) : t === 'gps' ? (
-          <div key={k} className="flex flex-wrap items-center gap-2"><button type="button" className="rounded-xl bg-accent-soft px-3 py-2 text-sm font-semibold text-accent" onClick={() => navigator.geolocation.getCurrentPosition((g) => setV({ ...v, lat: g.coords.latitude, lng: g.coords.longitude }), () => setErr('লোকেশন পাওয়া যায়নি। অনুমতি দিন ও GPS চালু করুন।'), { enableHighAccuracy: true, timeout: 15000 })}>📍 বর্তমান লোকেশন সেভ করুন</button><button type="button" className="rounded-xl bg-accent-soft px-3 py-2 text-sm font-semibold text-accent" onClick={() => setPick(true)}>🗺️ ম্যাপে খুঁজে বসান</button><span className="text-xs text-sub">{v.lat != null ? `${Number(v.lat).toFixed(5)}, ${Number(v.lng).toFixed(5)}` : 'এখনো নেই'}</span></div>
+          <div key={k} className="flex flex-wrap items-center gap-2"><button type="button" className="rounded-xl bg-accent-soft px-3 py-2 text-sm font-semibold text-accent" onClick={() => navigator.geolocation.getCurrentPosition((g) => setV({ ...v, lat: g.coords.latitude, lng: g.coords.longitude }), () => setErr('লোকেশন পাওয়া যায়নি। অনুমতি দিন ও GPS চালু করুন।'), { enableHighAccuracy: true, timeout: 15000 })}><Icon name="pin" /> বর্তমান লোকেশন সেভ করুন</button><button type="button" className="rounded-xl bg-accent-soft px-3 py-2 text-sm font-semibold text-accent" onClick={() => setPick(true)}><Icon name="map" /> ম্যাপে খুঁজে বসান</button><span className="text-xs text-sub">{v.lat != null ? `${Number(v.lat).toFixed(5)}, ${Number(v.lng).toFixed(5)}` : 'এখনো নেই'}</span></div>
         ) : t === 'img' ? (
           <div key={k}>{(v._filePrev || v[k]) && <img src={v._filePrev || v[k]} alt="" className="mb-2 h-24 rounded-xl object-cover" />}<input type="file" accept="image/*" className="text-sm" onChange={(e) => { const f = e.target.files[0]; setV({ ...v, _file: f, _filePrev: f ? URL.createObjectURL(f) : v._filePrev }); }} /></div>
         ) : t === 'sel' ? (

@@ -1,4 +1,5 @@
 'use client';
+import { Icon } from './ui/Icon';
 import { useState } from 'react';
 import { supabase } from '../lib/supabase';
 import { btn } from '../lib/ui';
@@ -21,20 +22,20 @@ export function Users({ users, me, admin, pay, onPay, onRestored, brand, onBrand
     <div className="space-y-3">
       <div className="rounded-2xl border border-line bg-surface p-4 shadow-sm">
         <b className="block text-lg">{mine.name || mine.email || 'আমার অ্যাকাউন্ট'}</b>
-        <p className="text-sm text-sub">{mine.email} {admin ? '· 👑 অ্যাডমিন' : '· প্রতিনিধি'}</p>
+        <p className="text-sm text-sub">{mine.email} {admin ? <>· <Icon name="crown" /> অ্যাডমিন</> : '· প্রতিনিধি'}</p>
         {admin
-          ? <p className="mt-3 rounded-xl bg-accent-soft p-3 text-xs text-accent">👑 আপনি অ্যাডমিন — টিমের সব দোকান, অর্ডার, কমিশন ও খরচ দেখতে ও পরিচালনা করতে পারবেন।</p>
-          : <p className="mt-3 rounded-xl bg-accent-soft p-3 text-xs text-accent">🔒 আপনি আপনার বরাদ্দকৃত এলাকার (বা নিজের যোগ করা) দোকান-অর্ডার দেখতে পারবেন। আপনার নিজের কমিশন ও খরচ শুধু আপনিই দেখবেন, অন্য প্রতিনিধিরা দেখবে না।</p>}
+          ? <p className="mt-3 rounded-xl bg-accent-soft p-3 text-xs text-accent"><Icon name="crown" /> আপনি অ্যাডমিন — টিমের সব দোকান, অর্ডার, কমিশন ও খরচ দেখতে ও পরিচালনা করতে পারবেন।</p>
+          : <p className="mt-3 rounded-xl bg-accent-soft p-3 text-xs text-accent"><Icon name="lock" /> আপনি আপনার বরাদ্দকৃত এলাকার (বা নিজের যোগ করা) দোকান-অর্ডার দেখতে পারবেন। আপনার নিজের কমিশন ও খরচ শুধু আপনিই দেখবেন, অন্য প্রতিনিধিরা দেখবে না।</p>}
       </div>
       <AppLockSettings uid={me} email={mine.email} />
       <PayInfo me={me} pay={pay} onSaved={onPay} />
       {admin && <BrandSettings brand={brand} onSaved={onBrand} />}
       {admin && <StaffAreaSettings users={users} areas={areas} staffAreas={staffAreas} onSaved={onStaffAreas} />}
       <div className="space-y-2 rounded-2xl border border-line bg-surface p-4 shadow-sm">
-        <h3 className="font-bold text-accent">🗂️ ডেটা ব্যবস্থাপনা</h3>
-        <button className={btn + ' w-full'} onClick={backup}>💾 ব্যাকআপ নামান (JSON)</button>
-        <button className="w-full rounded-xl bg-accent-soft px-4 py-2.5 font-semibold text-accent" onClick={() => setRest(true)}>⬆️ ব্যাকআপ থেকে ফেরত আনুন</button>
-        {admin && <button className="w-full rounded-xl bg-accent-soft px-4 py-2.5 font-semibold text-accent" onClick={() => setAct(true)}>🕘 টিমের অ্যাক্টিভিটি লগ</button>}
+        <h3 className="font-bold text-accent"><Icon name="database" /> ডেটা ব্যবস্থাপনা</h3>
+        <button className={btn + ' w-full'} onClick={backup}><Icon name="backup" /> ব্যাকআপ নামান (JSON)</button>
+        <button className="w-full rounded-xl bg-accent-soft px-4 py-2.5 font-semibold text-accent" onClick={() => setRest(true)}><Icon name="upload" /> ব্যাকআপ থেকে ফেরত আনুন</button>
+        {admin && <button className="w-full rounded-xl bg-accent-soft px-4 py-2.5 font-semibold text-accent" onClick={() => setAct(true)}><Icon name="history" /> টিমের অ্যাক্টিভিটি লগ</button>}
       </div>
       {act && <ActivityModal users={users} onClose={() => setAct(false)} />}
       {rest && <RestoreModal me={me} onClose={() => setRest(false)} onSaved={onRestored} />}

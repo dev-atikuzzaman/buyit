@@ -1,4 +1,5 @@
 'use client';
+import { ui } from './ui/Feedback';
 import { useState } from 'react';
 import { supabase } from '../lib/supabase';
 import { F_LABEL, RESTORE_TABLES } from '../lib/restore';
@@ -14,7 +15,7 @@ export function RestoreModal({ me, onClose, onSaved }) {
   };
   const run = async () => {
     if (!data) return;
-    if (!confirm('এটি ব্যাকআপের তথ্য এই অ্যাকাউন্টে যোগ করবে (মুছবে না)। একই ব্যাকআপ একাধিকবার চালালে ডুপ্লিকেট হবে না। আগানো যাবে?')) return;
+    if (!(await ui.confirm({ title: 'ব্যাকআপ ফেরত আনবেন?', message: 'এটি ব্যাকআপের তথ্য এই অ্যাকাউন্টে যোগ করবে (মুছবে না)। একই ব্যাকআপ একাধিকবার চালালে ডুপ্লিকেট হবে না।', confirmText: 'ফেরত আনুন' }))) return;
     setBusy(true); const out = [];
     for (const t of RESTORE_TABLES) {
       const rows = data[t];

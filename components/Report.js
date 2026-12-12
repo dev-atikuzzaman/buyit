@@ -1,4 +1,5 @@
 'use client';
+import { Icon } from './ui/Icon';
 import { bn, esc, r2 } from '../lib/format';
 import { openPrint } from '../lib/print';
 import { addr, orderProfit, overdue } from '../lib/shop';
@@ -80,15 +81,15 @@ export function Report({ shops, prods, areas, users, admin, vlog, orders, pays, 
       <Bars title="গত ৭ দিনের ভিজিট" data={visits} />
       <Bars title="ক্যাটাগরি অনুযায়ী পণ্য" data={Object.entries(cats).sort((a, b) => b[1] - a[1])} />
       {(prods.some((x) => x.stock != null && x.stock <= 10) || stale.length > 0) && <h2 className="pt-2 font-bold text-accent">সতর্কতা</h2>}
-      {prods.some((x) => x.stock != null && x.stock <= 10) && <div className="rounded-2xl border border-line bg-danger-soft p-4"><h3 className="font-bold text-danger">📦 স্টক কম ({prods.filter((x) => x.stock != null && x.stock <= 10).length}টি)</h3><ul className="mt-2 list-disc pl-5 text-sm">{prods.filter((x) => x.stock != null && x.stock <= 10).slice(0, 10).map((x) => <li key={x.id}>{x.name}: {x.stock}</li>)}</ul></div>}
+      {prods.some((x) => x.stock != null && x.stock <= 10) && <div className="rounded-2xl border border-line bg-danger-soft p-4"><h3 className="font-bold text-danger"><Icon name="package" /> স্টক কম ({prods.filter((x) => x.stock != null && x.stock <= 10).length}টি)</h3><ul className="mt-2 list-disc pl-5 text-sm">{prods.filter((x) => x.stock != null && x.stock <= 10).slice(0, 10).map((x) => <li key={x.id}>{x.name}: {x.stock}</li>)}</ul></div>}
       <div className="rounded-2xl border border-line bg-warn-soft p-4">
         <h3 className="font-bold text-warn">ভিজিট বকেয়া (গ্রেড অনুযায়ী): {stale.length}টি</h3>
         <ul className="mt-2 list-disc pl-5 text-sm">{stale.slice(0, 8).map((x) => <li key={x.id}>{x.name}</li>)}</ul>
       </div>
       <h2 className="pt-2 font-bold text-accent">রিপোর্ট ডাউনলোড</h2>
-      <button className={btn + ' w-full'} onClick={pdf}>🖨️ মাসিক রিপোর্ট PDF</button>
-      <button className={btn + ' w-full'} onClick={xlsxReport}>⬇️ মাসিক রিপোর্ট Excel (.xlsx)</button>
-      {admin && <button className={btn + ' w-full'} onClick={xlsxProducts}>⬇️ পণ্যের তালিকা Excel (.xlsx)</button>}
+      <button className={btn + ' w-full'} onClick={pdf}><Icon name="printer" /> মাসিক রিপোর্ট PDF</button>
+      <button className={btn + ' w-full'} onClick={xlsxReport}><Icon name="download" /> মাসিক রিপোর্ট Excel (.xlsx)</button>
+      {admin && <button className={btn + ' w-full'} onClick={xlsxProducts}><Icon name="download" /> পণ্যের তালিকা Excel (.xlsx)</button>}
     </div>
   );
 }

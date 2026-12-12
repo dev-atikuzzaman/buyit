@@ -1,4 +1,6 @@
 'use client';
+import { Icon } from './ui/Icon';
+import { ui } from './ui/Feedback';
 import { useState } from 'react';
 import { supabase } from '../lib/supabase';
 
@@ -6,11 +8,11 @@ export function DupModal({ groups, areas, visits, orders, onClose, onDone }) {
   const [busy, setBusy] = useState(false);
   const cnt = (id) => `${visits.filter((x) => x.shop_id === id).length} ভিজিট, ${orders.filter((x) => x.shop_id === id).length} অর্ডার`;
   const merge = async (keep, g) => {
-    if (!confirm(`"${keep.name}" রাখা হবে। বাকিগুলোর ভিজিট, অর্ডার ও আদায় এতে যুক্ত হবে এবং সেই দোকান মুছে যাবে। নিশ্চিত?`)) return;
+    if (!(await ui.confirm({ title: 'দোকান এক করবেন?', message: `"${keep.name}" রাখা হবে। বাকিগুলোর ভিজিট, অর্ডার ও আদায় এতে যুক্ত হবে এবং সেই দোকান মুছে যাবে।`, confirmText: 'এক করুন', tone: 'danger' }))) return;
     setBusy(true);
     for (const o of g.filter((x) => x.id !== keep.id)) {
       const { error } = await supabase.rpc('merge_shops', { p_keep: keep.id, p_drop: o.id });
-      if (error) { alert(error.message); break; }
+      if (error) { ui.error(error.message); break; }
     }
     setBusy(false); onDone();
   };
@@ -24,12 +26,12 @@ export function DupModal({ groups, areas, visits, orders, onClose, onDone }) {
             {g.map((x) => (
               <div key={x.id} className="flex items-center justify-between gap-2 text-sm">
                 <div className="min-w-0"><b className="block truncate">{x.name}</b><p className="truncate text-xs text-sub">{[x.phone, x.areas?.name, x.address].filter(Boolean).join(' · ')}</p><p className="text-xs text-sub">{cnt(x.id)}</p></div>
-                <button className="shrink-0 rounded-lg bg-accent-grad px-3 py-1.5 text-xs font-semibold text-on-accent" disabled={busy} onClick={() => merge(x, g)}>✔ রাখুন</button>
+                <button className="shrink-0 rounded-lg bg-accent-grad px-3 py-1.5 text-xs font-semibold text-on-accent" disabled={busy} onClick={() => merge(x, g)}><Icon name="check" /> রাখুন</button>
               </div>
             ))}
           </div>
         ))}
-        {!groups.length && <p className="p-4 text-center text-sm">🎉 কোনো ডুপ্লিকেট নেই।</p>}
+        {!groups.length && <p className="p-4 text-center text-sm"><Icon name="party" className="text-accent" /> কোনো ডুপ্লিকেট নেই।</p>}
       </div>
     </div>
   );

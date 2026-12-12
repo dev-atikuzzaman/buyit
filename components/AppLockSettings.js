@@ -1,4 +1,6 @@
 'use client';
+import { Icon } from './ui/Icon';
+import { ui } from './ui/Feedback';
 import { useState, useEffect } from 'react';
 import { sha256hex } from '../lib/crypto';
 import { enDigits } from '../lib/format';
@@ -16,7 +18,7 @@ export function AppLockSettings({ uid, email }) {
     if (enDigits(p1).length < 4) return setMsg('কমপক্ষে ৪ সংখ্যার PIN দিন');
     if (p1 !== p2) return setMsg('দুটি PIN মিলছে না');
     const salt = crypto.randomUUID(), hash = await sha256hex(p1 + salt);
-    save({ hash, salt }); setP1(''); setP2(''); setMsg('✅ অ্যাপ লক চালু হয়েছে');
+    save({ hash, salt }); setP1(''); setP2(''); setMsg(''); ui.success('অ্যাপ লক চালু হয়েছে');
   };
   const disable = () => { try { localStorage.removeItem(key); } catch {} setCfg(null); setMsg(''); };
   const addBio = async () => {
@@ -29,18 +31,18 @@ export function AppLockSettings({ uid, email }) {
         authenticatorSelection: { authenticatorAttachment: 'platform', userVerification: 'required' },
         timeout: 60000,
       } });
-      save({ ...cfg, cred: b64url(cred.rawId) }); setMsg('✅ ফিঙ্গারপ্রিন্ট/ফেস যোগ হয়েছে');
+      save({ ...cfg, cred: b64url(cred.rawId) }); setMsg(''); ui.success('ফিঙ্গারপ্রিন্ট/ফেস যোগ হয়েছে');
     } catch { setMsg('ফিঙ্গারপ্রিন্ট/ফেস যোগ করা যায়নি।'); }
   };
   return (
     <div className="space-y-2 rounded-2xl border border-line bg-surface p-4 shadow-sm">
-      <h3 className="font-bold text-accent">🔒 অ্যাপ লক</h3>
+      <h3 className="font-bold text-accent"><Icon name="lock" /> অ্যাপ লক</h3>
       <p className="text-xs text-sub">চালু থাকলে অ্যাপ খোলার সময় বা একবার সরিয়ে রেখে ফেরার সময় PIN/ফিঙ্গারপ্রিন্ট চাইবে। এটি শুধু এই ফোনের জন্য, অ্যাকাউন্টের পাসওয়ার্ডের বিকল্প নয়।</p>
       {cfg ? (
         <>
           <p className="text-sm text-accent">চালু আছে{cfg.cred ? ' · ফিঙ্গারপ্রিন্ট/ফেস যোগ করা' : ''}</p>
           <div className="flex flex-wrap gap-2">
-            {!cfg.cred && bioOk && <button type="button" className="rounded-xl bg-accent-soft px-3 py-2 text-sm font-semibold text-accent" onClick={addBio}>👆 ফিঙ্গারপ্রিন্ট/ফেস যোগ করুন</button>}
+            {!cfg.cred && bioOk && <button type="button" className="rounded-xl bg-accent-soft px-3 py-2 text-sm font-semibold text-accent" onClick={addBio}><Icon name="fingerprint" /> ফিঙ্গারপ্রিন্ট/ফেস যোগ করুন</button>}
             <button type="button" className="rounded-xl bg-danger-soft px-3 py-2 text-sm font-semibold text-danger" onClick={disable}>লক বন্ধ করুন</button>
           </div>
         </>

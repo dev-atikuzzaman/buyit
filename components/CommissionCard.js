@@ -1,4 +1,5 @@
 'use client';
+import { Icon } from './ui/Icon';
 import { r2 } from '../lib/format';
 
 export function CommissionCard({ users, orders, targets, expenses = [], me, admin }) {
@@ -16,7 +17,7 @@ export function CommissionCard({ users, orders, targets, expenses = [], me, admi
   if (!rows.length) return null;
   return (
     <div className="rounded-2xl border border-line bg-surface p-4 shadow-sm">
-      <div className="flex items-center justify-between"><h3 className="font-bold text-accent">💵 কমিশন ও খরচ — {m}</h3>{admin && <span className="text-right text-xs text-sub">কমিশন ৳{totalPayable}<br />খরচ ৳{totalExpense}</span>}</div>
+      <div className="flex items-center justify-between"><h3 className="font-bold text-accent"><Icon name="money" /> কমিশন ও খরচ — {m}</h3>{admin && <span className="text-right text-xs text-sub">কমিশন ৳{totalPayable}<br />খরচ ৳{totalExpense}</span>}</div>
       <div className="mt-2 space-y-2">
         {rows.map((r) => (
           <div key={r.id} className="flex items-center justify-between rounded-xl bg-alt p-3 text-sm">

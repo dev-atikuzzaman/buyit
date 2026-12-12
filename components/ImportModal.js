@@ -1,4 +1,6 @@
 'use client';
+import { Icon } from './ui/Icon';
+import { ui } from './ui/Feedback';
 import { useState } from 'react';
 import { supabase } from '../lib/supabase';
 import { ALIAS, parseCsv } from '../lib/csv';
@@ -50,7 +52,7 @@ export function ImportModal({ areas, shops, onClose, onSaved }) {
       const { error } = await supabase.from(kind).insert(fresh.slice(i, i + 200));
       if (error) { err = error.message; break; } ok += Math.min(200, fresh.length - i);
     }
-    setBusy(false); setMsg(err ? `${ok}টি সেভ হয়েছে, তারপর ত্রুটি: ${err}` : `✅ ${ok}টি সেভ হয়েছে${skip ? `, ডুপ্লিকেট হওয়ায় ${skip}টি বাদ` : ''}`); onSaved();
+    setBusy(false); if (err) setMsg(`${ok}টি সেভ হয়েছে, তারপর ত্রুটি: ${err}`); else { setMsg(''); ui.success(`${ok}টি সেভ হয়েছে${skip ? `, ডুপ্লিকেট হওয়ায় ${skip}টি বাদ` : ''}`); } onSaved();
   };
   return (
     <div className="fixed inset-0 z-30 grid items-end bg-black/50 sm:place-items-center" onClick={onClose}>
@@ -58,7 +60,7 @@ export function ImportModal({ areas, shops, onClose, onSaved }) {
         <h2 className="text-lg font-bold text-accent">Excel/CSV ইম্পোর্ট</h2>
         <select className={inp} value={kind} onChange={(e) => { setKind(e.target.value); setMsg(''); }}><option value="shops">দোকান</option><option value="products">পণ্য</option></select>
         <input type="file" accept=".xlsx,.csv" className="text-sm" onChange={(e) => pick(e.target.files[0])} />
-        <button type="button" className="block text-sm font-semibold text-accent" onClick={tpl}>⬇️ নমুনা CSV ডাউনলোড করুন</button>
+        <button type="button" className="block text-sm font-semibold text-accent" onClick={tpl}><Icon name="download" /> নমুনা CSV ডাউনলোড করুন</button>
         {rows && <p className="rounded-xl bg-surface p-3 text-sm">{list.length}টি {kind === 'shops' ? 'দোকান' : 'পণ্য'} পাওয়া গেছে{list.length ? `: ${list.slice(0, 3).map((o) => o.name).join(', ')}…` : '। প্রথম সারিতে কলামের নাম থাকতে হবে।'}</p>}
         {msg && <p className="text-sm">{msg}</p>}
         <div className="flex gap-2"><button className={btn + ' flex-1'} disabled={!list.length || busy} onClick={run}>{busy ? 'ইম্পোর্ট হচ্ছে…' : 'ইম্পোর্ট করুন'}</button><button className="rounded-xl bg-alt px-4" onClick={onClose}>বন্ধ</button></div>

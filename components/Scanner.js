@@ -1,4 +1,5 @@
 'use client';
+import { Icon } from './ui/Icon';
 import { useState, useEffect, useRef } from 'react';
 
 export function Scanner({ onCode, onClose, msg }) {
@@ -28,8 +29,8 @@ export function Scanner({ onCode, onClose, msg }) {
       <video ref={vid} className="min-h-0 flex-1 object-cover" playsInline muted />
       <div className="pointer-events-none absolute inset-x-8 top-1/3 h-32 rounded-2xl border-2 border-white/80" />
       <div className="space-y-2 bg-black p-4 text-center text-sm text-white">
-        <p>{err || msg || 'বারকোড বা QR কোডের ওপর ক্যামেরা ধরুন'}</p>
-        <button type="button" className="rounded-xl bg-white px-6 py-2 font-semibold text-black" onClick={onClose}>✔ শেষ</button>
+        <p>{err ? err : msg?.t ? <><Icon name={msg.ok ? 'check-circle' : 'warn'} className={msg.ok ? 'text-success' : 'text-warn'} /> {msg.t}</> : 'বারকোড বা QR কোডের ওপর ক্যামেরা ধরুন'}</p>
+        <button type="button" className="rounded-xl bg-white px-6 py-2 font-semibold text-black" onClick={onClose}><Icon name="check" /> শেষ</button>
       </div>
     </div>
   );

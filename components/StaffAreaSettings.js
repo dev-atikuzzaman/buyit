@@ -1,4 +1,5 @@
 'use client';
+import { Icon } from './ui/Icon';
 import { useState } from 'react';
 import { supabase } from '../lib/supabase';
 
@@ -16,7 +17,7 @@ export function StaffAreaSettings({ users, areas, staffAreas, onSaved }) {
   if (!staff.length) return null;
   return (
     <div className="space-y-3 rounded-2xl border border-line bg-surface p-4 shadow-sm">
-      <h3 className="font-bold text-accent">🗺️ প্রতিনিধিদের এলাকা বরাদ্দ</h3>
+      <h3 className="font-bold text-accent"><Icon name="map" /> প্রতিনিধিদের এলাকা বরাদ্দ</h3>
       <p className="text-xs text-sub">যে প্রতিনিধিকে কোনো এলাকা দেওয়া হয়নি, সে আপাতত সব দোকান দেখবে। নির্দিষ্ট এলাকা বেছে দিলে সে শুধু সেই এলাকার দোকান/অর্ডার দেখবে।</p>
       {staff.map((u) => (
         <div key={u.id} className="rounded-xl bg-alt p-3">

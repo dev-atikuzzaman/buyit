@@ -1,4 +1,6 @@
 'use client';
+import { Icon } from './ui/Icon';
+import { ui } from './ui/Feedback';
 import { useState } from 'react';
 import { supabase } from '../lib/supabase';
 import { r2 } from '../lib/format';
@@ -18,10 +20,10 @@ export function ExpenseLog({ expenses, me, onChange }) {
     if (error) return setMsg(NET.test(error.message) ? 'সেভ করতে ইন্টারনেট দরকার' : error.message);
     setAmt(''); setNote(''); setMsg(''); onChange();
   };
-  const del = async (id) => { if (!confirm('এই খরচ মুছে দেবেন?')) return; await supabase.from('expenses').delete().eq('id', id); onChange(); };
+  const del = async (id) => { if (!(await ui.confirm({ title: 'খরচটি মুছবেন?', message: 'এই খরচের হিসাব মুছে যাবে।', confirmText: 'মুছে ফেলুন', tone: 'danger' }))) return; await supabase.from('expenses').delete().eq('id', id); onChange(); };
   return (
     <div className="space-y-2 rounded-2xl border border-line bg-surface p-4 shadow-sm">
-      <div className="flex items-center justify-between"><h3 className="font-bold text-accent">🧾 যাতায়াত/জ্বালানি খরচ</h3><b className="text-accent">এই মাসে ৳{total}</b></div>
+      <div className="flex items-center justify-between"><h3 className="font-bold text-accent"><Icon name="receipt" /> যাতায়াত/জ্বালানি খরচ</h3><b className="text-accent">এই মাসে ৳{total}</b></div>
       <div className="flex gap-2">
         <input className={inp} type="date" value={date} onChange={(e) => setDate(e.target.value)} />
         <select className={inp + ' !w-28 shrink-0'} value={cat} onChange={(e) => setCat(e.target.value)}>{['যাতায়াত', 'জ্বালানি', 'খাবার', 'অন্যান্য'].map((c) => <option key={c} value={c}>{c}</option>)}</select>
@@ -37,7 +39,7 @@ export function ExpenseLog({ expenses, me, onChange }) {
           {mine.map((x) => (
             <div key={x.id} className="flex items-center justify-between rounded-lg bg-alt p-2 text-sm">
               <span className="min-w-0 truncate">{x.spent_on} · {x.category}{x.note ? ` — ${x.note}` : ''}</span>
-              <span className="flex shrink-0 items-center gap-2"><b>৳{x.amount}</b><button type="button" className="text-danger" onClick={() => del(x.id)}>✕</button></span>
+              <span className="flex shrink-0 items-center gap-2"><b>৳{x.amount}</b><button type="button" className="text-danger" aria-label="খরচ মুছুন" onClick={() => del(x.id)}><Icon name="x" /></button></span>
             </div>
           ))}
         </div>

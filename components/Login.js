@@ -1,4 +1,5 @@
 'use client';
+import { GoogleG } from './ui/Icon';
 import { useState } from 'react';
 import { supabase } from '../lib/supabase';
 import { bnErr } from '../lib/format';
@@ -61,7 +62,7 @@ export function Login({ notice = '' }) {
         {!isForgot && (
           <>
             <div className="flex items-center gap-3 text-xs text-sub"><span className="h-px flex-1 bg-line" />অথবা<span className="h-px flex-1 bg-line" /></div>
-            <button type="button" className="w-full rounded-xl border border-line bg-surface py-2.5 text-sm font-semibold text-main" onClick={() => supabase.auth.signInWithOAuth({ provider: 'google', options: { redirectTo: location.origin } })}>🔵 Google দিয়ে লগইন</button>
+            <button type="button" className="w-full rounded-xl border border-line bg-surface py-2.5 text-sm font-semibold text-main" onClick={() => supabase.auth.signInWithOAuth({ provider: 'google', options: { redirectTo: location.origin } })}><GoogleG /> Google দিয়ে লগইন</button>
           </>
         )}
         {isForgot && <button type="button" className="w-full text-sm font-semibold text-accent underline" onClick={() => switchTo('in')}>← লগইনে ফিরে যান</button>}

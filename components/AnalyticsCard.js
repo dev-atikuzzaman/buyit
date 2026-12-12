@@ -1,4 +1,5 @@
 'use client';
+import { Icon } from './ui/Icon';
 import { useMemo } from 'react';
 import { r2 } from '../lib/format';
 import { Bars } from './Bars';
@@ -25,7 +26,7 @@ export function AnalyticsCard({ orders, prods, shops }) {
   }, [orders, shops]);
   return (
     <>
-      <TrendChart title="📈 গত ৬ মাসের বিক্রির ট্রেন্ড (৳)" data={trend} />
+      <TrendChart title={<><Icon name="trend" /> গত ৬ মাসের বিক্রির ট্রেন্ড (৳)</>} data={trend} />
       {topProdRev.length > 0 && <Bars title="এই মাসের টপ পণ্য (বিক্রি ৳)" data={topProdRev} />}
       {topProdQty.length > 0 && <Bars title="এই মাসের টপ পণ্য (পরিমাণ)" data={topProdQty} />}
       {topShopRev.length > 0 && <Bars title="এই মাসের টপ দোকান (বিক্রি ৳)" data={topShopRev} />}

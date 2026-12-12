@@ -1,4 +1,6 @@
 'use client';
+import { Icon } from './ui/Icon';
+import { ui } from './ui/Feedback';
 import { useState } from 'react';
 import { km, order } from '../lib/geo';
 import { addr, overdue } from '../lib/shop';
@@ -17,9 +19,9 @@ export function RouteModal({ shops, due, onClose, onOpen }) {
   return (
     <div className="fixed inset-0 z-30 grid items-end bg-black/50 sm:place-items-center" onClick={onClose}>
       <div onClick={(e) => e.stopPropagation()} className="max-h-[90vh] w-full max-w-md space-y-3 overflow-auto rounded-t-3xl bg-surface p-5 sm:rounded-3xl">
-        <div className="flex items-center justify-between"><h2 className="text-lg font-bold text-accent">🧭 আজকের রুট</h2><button className="text-sm" onClick={onClose}>বন্ধ</button></div>
+        <div className="flex items-center justify-between"><h2 className="text-lg font-bold text-accent"><Icon name="compass" /> আজকের রুট</h2><button className="text-sm" onClick={onClose}>বন্ধ</button></div>
         <p className="text-xs text-sub">বকেয়া/আজকের ভিজিট ও গ্রেড অনুযায়ী ভিজিটের সময় পেরোনো দোকান, কাছেরটি আগে সাজানো।</p>
-        <button className="rounded-xl bg-accent-soft px-3 py-2 text-sm font-semibold text-accent" onClick={() => navigator.geolocation.getCurrentPosition((g) => setPos({ lat: g.coords.latitude, lng: g.coords.longitude }), () => alert('লোকেশনের অনুমতি দিন ও GPS চালু করুন'), { enableHighAccuracy: true, timeout: 15000 })}>{pos ? '✅ আপনার অবস্থান নেওয়া হয়েছে' : '📍 আমার অবস্থান থেকে সাজান'}</button>
+        <button className="rounded-xl bg-accent-soft px-3 py-2 text-sm font-semibold text-accent" onClick={() => navigator.geolocation.getCurrentPosition((g) => setPos({ lat: g.coords.latitude, lng: g.coords.longitude }), () => ui.warn('লোকেশনের অনুমতি দিন ও GPS চালু করুন'), { enableHighAccuracy: true, timeout: 15000 })}>{pos ? <><Icon name="check-circle" /> আপনার অবস্থান নেওয়া হয়েছে</> : <><Icon name="pin" /> আমার অবস্থান থেকে সাজান</>}</button>
         {route.map((x, i) => (
           <button key={x.id} onClick={() => onOpen(x)} className="flex w-full items-center gap-3 rounded-xl border border-line bg-alt p-3 text-left text-sm">
             <b className="grid h-7 w-7 shrink-0 place-items-center rounded-full bg-accent-grad text-on-accent">{i + 1}</b>
@@ -27,9 +29,9 @@ export function RouteModal({ shops, due, onClose, onOpen }) {
             {pos && <span className="shrink-0 text-xs text-accent">{km(pos, x).toFixed(1)} কিমি</span>}
           </button>
         ))}
-        {!route.length && <p className="p-3 text-center text-sm text-sub">আজ কোনো বকেয়া বা দীর্ঘদিন ভিজিট না হওয়া দোকান (লোকেশন সহ) নেই। 🎉</p>}
+        {!route.length && <p className="p-3 text-center text-sm text-sub">আজ কোনো বকেয়া বা দীর্ঘদিন ভিজিট না হওয়া দোকান (লোকেশন সহ) নেই। <Icon name="party" className="text-accent" /></p>}
         {nog.length > 0 && <p className="text-xs text-sub">লোকেশন সেভ নেই বলে রুটে নেই: {nog.slice(0, 6).map((x) => x.name).join(', ')}{nog.length > 6 ? '…' : ''}</p>}
-        {route.length > 0 && <button className={btn + ' w-full'} onClick={go}>🧭 Google Maps-এ রুট খুলুন{route.length > 9 ? ' (প্রথম ৯টি)' : ''}</button>}
+        {route.length > 0 && <button className={btn + ' w-full'} onClick={go}><Icon name="compass" /> Google Maps-এ রুট খুলুন{route.length > 9 ? ' (প্রথম ৯টি)' : ''}</button>}
       </div>
     </div>
   );

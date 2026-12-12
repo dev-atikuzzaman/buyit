@@ -1,4 +1,6 @@
 'use client';
+import { Icon } from './ui/Icon';
+import { ui } from './ui/Feedback';
 import { useState, useEffect } from 'react';
 import { supabase } from '../lib/supabase';
 import { KINDS, enDigits } from '../lib/format';
@@ -13,7 +15,7 @@ export function PayInfo({ me, pay, onSaved }) {
     if (!ok(v.bkash) || !ok(v.nagad)) return setMsg('নম্বর ১১ সংখ্যার হতে হবে (যেমন 01712345678)');
     const row = { user_id: me, bkash: clean(v.bkash) || null, bkash_type: clean(v.bkash) && v.bkash_type ? v.bkash_type : null, nagad: clean(v.nagad) || null, nagad_type: clean(v.nagad) && v.nagad_type ? v.nagad_type : null, updated_at: new Date().toISOString() };
     const { error } = await supabase.from('user_settings').upsert(row, { onConflict: 'user_id' });
-    setMsg(error ? (NET.test(error.message) ? 'সেভ করতে ইন্টারনেট দরকার' : error.message) : '✅ সেভ হয়েছে'); if (!error) onSaved();
+    if (error) setMsg(NET.test(error.message) ? 'সেভ করতে ইন্টারনেট দরকার' : error.message); else { setMsg(''); ui.success('পেমেন্ট নম্বর সেভ হয়েছে'); onSaved(); }
   };
   const row = (k, label) => (
     <div className="flex gap-2"><input className={inp} type="tel" placeholder={`${label} নম্বর`} value={v[k]} onChange={(e) => setV({ ...v, [k]: e.target.value })} />
@@ -21,7 +23,7 @@ export function PayInfo({ me, pay, onSaved }) {
   );
   return (
     <div className="space-y-2 rounded-2xl border border-line bg-surface p-4 shadow-sm">
-      <h3 className="font-bold text-accent">📱 পেমেন্ট নম্বর (বিকাশ / নগদ)</h3>
+      <h3 className="font-bold text-accent"><Icon name="phone-mobile" /> পেমেন্ট নম্বর (বিকাশ / নগদ)</h3>
       <p className="text-xs text-sub">বাকির অনুরোধ ও লেজারে এই নম্বর যাবে।</p>
       {row('bkash', 'বিকাশ')}{row('nagad', 'নগদ')}
       {msg && <p className="text-sm">{msg}</p>}

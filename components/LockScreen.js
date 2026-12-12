@@ -1,4 +1,5 @@
 'use client';
+import { Icon } from './ui/Icon';
 import { useState, useEffect } from 'react';
 import { sha256hex } from '../lib/crypto';
 import { b64 } from '../lib/push';
@@ -26,9 +27,9 @@ export function LockScreen({ lockKey, onUnlock }) {
   return (
     <main className="grid min-h-screen place-items-center p-5">
       <form onSubmit={checkPin} className="w-full max-w-sm space-y-3 rounded-3xl border border-line bg-surface p-6 text-center shadow-lg">
-        <div className="mx-auto grid h-14 w-14 place-items-center rounded-full bg-accent-grad text-2xl ring-8 ring-accent-soft">🔒</div>
+        <div className="mx-auto grid h-14 w-14 place-items-center rounded-full bg-accent-grad text-2xl ring-8 ring-accent-soft"><Icon name="lock" size="1em" className="text-on-accent" /></div>
         <h1 className="text-xl font-bold text-accent">অ্যাপ লক</h1>
-        {cfg.cred && <button type="button" disabled={trying} className={btn + ' w-full'} onClick={tryBio}>👆 ফিঙ্গারপ্রিন্ট/ফেস দিয়ে আনলক</button>}
+        {cfg.cred && <button type="button" disabled={trying} className={btn + ' w-full'} onClick={tryBio}><Icon name="fingerprint" /> ফিঙ্গারপ্রিন্ট/ফেস দিয়ে আনলক</button>}
         <input className={inp + ' text-center text-xl tracking-widest'} type="password" inputMode="numeric" placeholder="PIN" value={pin} onChange={(e) => setPin(e.target.value)} autoFocus maxLength={8} />
         {err && <p className="text-sm text-danger">{err}</p>}
         <button className={btn + ' w-full'}>আনলক করুন</button>
