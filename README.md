@@ -120,3 +120,12 @@ Supabase SQL Editor-এ `supabase/update-v14.sql` চালান (এটিই 
 - ডিজাইন bkbbg অ্যাপের আদলে: নেভি হেডার, অ্যাম্বার বাটন ও সক্রিয় ট্যাব। থিম বদলানোর বাটন আগের মতোই আছে।
 - Next.js 14.2.35 এবং `@supabase/supabase-js` 2.120.0 (নিরাপত্তা সংশোধিত) ব্যবহার করা হয়েছে। নতুন করে `npm install` চালান।
 - সার্ভিস ওয়ার্কার ক্যাশ ভার্সন বদলানো হয়েছে, তাই ফোনে নতুন ডিজাইন দেখতে পুরনো ট্যাব বন্ধ করে আবার খুলুন।
+
+## UI সহায়ক (টোস্ট, কনফার্ম, আইকন, স্কেলিটন)
+
+- `components/ui/Feedback.js` — `alert()`/`confirm()`-এর বদলে। যেকোনো জায়গা থেকে:
+  `ui.success('সেভ হয়েছে')`, `ui.error(msg)`, `ui.warn(msg)`, `ui.info(msg)` এবং
+  `if (!(await ui.confirm({ title, message, confirmText, tone: 'danger' }))) return;`
+- `components/ui/Icon.js` — ইনলাইন SVG আইকন (Lucide): `<Icon name="pin" />`। নতুন আইকন লাগলে lucide.dev থেকে ভেতরের path অংশ `P` তালিকায় যোগ করুন।
+- `components/ui/Skeleton.js` — লোডিং প্লেসহোল্ডার (`ListSkeleton`, `StatTilesSkeleton`, `AppSkeleton` ইত্যাদি)।
+- নোট: WhatsApp/SMS-এ পাঠানো টেক্সটের (`lib/messages.js`) ইমোজি ইচ্ছাকৃতভাবে রাখা হয়েছে, কারণ ওটা অ্যাপের UI নয়, বার্তার লেখা।
